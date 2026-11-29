@@ -1,14 +1,21 @@
+from __future__ import annotations
 import random
+import re
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 import streamlit as st
 
+AVATARS = ["🦊", "🦉", "🐼", "🐉", "🚀", "🦄", "⚡", "🧙"]
+
 LEVELS = [
     {"level": 1, "min_xp": 0, "icon": "🌱", "FR": "Apprenti 6e", "DE": "Lehrling"},
-    {"level": 2, "min_xp": 80, "icon": "🧭", "FR": "Explorateur iParcours", "DE": "Entdecker"},
-    {"level": 3, "min_xp": 200, "icon": "⚡", "FR": "Calculateur", "DE": "Rechenkünstler"},
-    {"level": 4, "min_xp": 450, "icon": "🦉", "FR": "Maître LFA", "DE": "Mathe-Ass"},
-    {"level": 5, "min_xp": 850, "icon": "👑", "FR": "Légende 6ème", "DE": "Mathe-Legende"},
+    {"level": 2, "min_xp": 60, "icon": "🧭", "FR": "Éclaireur iParcours", "DE": "Späher"},
+    {"level": 3, "min_xp": 150, "icon": "⚡", "FR": "Calculateur Agile", "DE": "Rechenkünstler"},
+    {"level": 4, "min_xp": 280, "icon": "🛡️", "FR": "Chevalier des Nombres", "DE": "Zahlen-Ritter"},
+    {"level": 5, "min_xp": 450, "icon": "🦉", "FR": "Stratège Géomètre", "DE": "Geometrie-Stratege"},
+    {"level": 6, "min_xp": 680, "icon": "🔮", "FR": "Mage de l'Algèbre", "DE": "Algebra-Magier"},
+    {"level": 7, "min_xp": 980, "icon": "🐉", "FR": "Champion LFA", "DE": "LFA-Champion"},
+    {"level": 8, "min_xp": 1400, "icon": "👑", "FR": "Grand Maître 6ème", "DE": "Großmeister 6. Klasse"},
 ]
 
 TOPIC_ICONS = {
@@ -64,9 +71,37 @@ def topic_stars(correct_count: int) -> tuple[str, int]:
     return "☆☆☆", 0
 
 
+def topic_mastery(correct_count: int, lang: str = "FR") -> str:
+    """RPG 章节段位：未探索 -> 青铜 -> 白银 -> 黄金 -> 大师"""
+    is_fr = lang == "FR"
+    if correct_count >= 15:
+        return "💎 Maître" if is_fr else "💎 Meister"
+    if correct_count >= 8:
+        return "🥇 Or" if is_fr else "🥇 Gold"
+    if correct_count >= 4:
+        return "🥈 Argent" if is_fr else "🥈 Silber"
+    if correct_count >= 1:
+        return "🥉 Bronze"
+    return "⚪ Nouveau" if is_fr else "⚪ Neu"
+
+
+def get_progressive_hints(q: dict, fiche_text: str, lang: str = "FR") -> tuple[str, str]:
+    """生成两级锦囊提示：第1级给章节法则，第2级给遮住最终答案的算式思路"""
+    hint1 = fiche_text
+    # 将解析中反引号包裹的答案(如 `24`)以及末尾数字替换为 ❓ 防止直接剧透
+    masked_exp = re.sub(r"`[^`]+`", "**❓**", q.get("explanation", ""))
+    if masked_exp == q.get("explanation", ""):
+        ans = str(q.get("answer", ""))
+        if ans:
+            masked_exp = masked_exp.replace(ans, "❓").replace(ans.replace(".", ","), "❓")
+    prefix = "🔍 **Piste de calcul** : " if lang == "FR" else "🔍 **Rechenweg-Tipp** : "
+    return hint1, prefix + masked_exp
+
+
 def get_badges(stats: dict, topic_progress: dict, lang: str = "FR") -> list[dict]:
     total_correct = sum(v["correct"] for v in topic_progress.values())
     topics_tried = sum(1 for v in topic_progress.values() if v["correct"] >= 1)
+    gold_topics = sum(1 for v in topic_progress.values() if v["correct"] >= 8)
 
     defs = [
         {
@@ -98,8 +133,16 @@ def get_badges(stats: dict, topic_progress: dict, lang: str = "FR") -> list[dict
             "unlocked": topics_tried >= 6,
             "FR": "Explorateur iParcours",
             "DE": "Allrounder",
-            "desc_FR": "6 chapitres réussis",
-            "desc_DE": "6 Kapitel gemeistert",
+            "desc_FR": "6 chapitres débloqués",
+            "desc_DE": "6 Kapitel gestartet",
+        },
+        {
+            "icon": "🥇",
+            "unlocked": gold_topics >= 1,
+            "FR": "Rang Or",
+            "DE": "Gold-Rang",
+            "desc_FR": "1 chapitre au rang Or (8+)",
+            "desc_DE": "1 Kapitel auf Gold (8+)",
         },
         {
             "icon": "⚡",
@@ -110,12 +153,20 @@ def get_badges(stats: dict, topic_progress: dict, lang: str = "FR") -> list[dict
             "desc_DE": "≥ 5 Punkte im Blitz-Modus",
         },
         {
+            "icon": "🪙",
+            "unlocked": stats.get("coins", 0) >= 30,
+            "FR": "Chasseur de Trésors",
+            "DE": "Schatzjäger",
+            "desc_FR": "Accumuler 30 pièces d'or",
+            "desc_DE": "30 Goldmünzen sammeln",
+        },
+        {
             "icon": "🏆",
-            "unlocked": stats.get("xp", 0) >= 200,
-            "FR": "Mention Très Bien",
-            "DE": "Rechenkünstler",
-            "desc_FR": "Atteindre 200 XP",
-            "desc_DE": "200 XP erreichen",
+            "unlocked": stats.get("xp", 0) >= 280,
+            "FR": "Chevalier des Nombres",
+            "DE": "Zahlen-Ritter",
+            "desc_FR": "Atteindre le Niveau 4 (280 XP)",
+            "desc_DE": "Level 4 erreichen (280 XP)",
         },
     ]
 
@@ -139,7 +190,6 @@ def generate_mcq_choices(answer_str: str) -> list[str]:
     """为整数、小数或分数答案(a/b)生成 4 个数值不等价的选择题选项"""
     clean = answer_str.strip().replace(",", ".")
 
-    # 1. 分数答案 (如 N5 分数加减、D2 概率)
     if "/" in clean:
         try:
             target = Fraction(clean)
@@ -178,7 +228,6 @@ def generate_mcq_choices(answer_str: str) -> list[str]:
         except (ValueError, ZeroDivisionError):
             return [answer_str]
 
-    # 2. 整数或小数答案
     try:
         correct_dec = Decimal(clean)
     except InvalidOperation:
@@ -288,6 +337,31 @@ def inject_custom_css():
         .lfa-badge.locked {
             opacity: 0.52;
             background: rgba(148, 163, 184, 0.08);
+        }
+
+        /* 趣味数学：数字金字塔与幻方积木 */
+        .lfa-pyramid-row {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            margin: 6px 0;
+        }
+        .lfa-brick {
+            min-width: 72px;
+            padding: 12px 14px;
+            border-radius: 12px;
+            background: linear-gradient(180deg, #f8fafc, #e2e8f0);
+            border: 2px solid #94a3b8;
+            color: #0f172a;
+            font-weight: 800;
+            font-size: 1.2rem;
+            text-align: center;
+            box-shadow: 0 3px 6px rgba(15, 23, 42, 0.08);
+        }
+        .lfa-brick-q {
+            background: linear-gradient(135deg, #fef08a, #fde047);
+            border: 2px dashed #ca8a04;
+            color: #854d0e;
         }
         </style>
         """,
