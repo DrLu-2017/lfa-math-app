@@ -2,7 +2,12 @@
 chcp 65001 >nul
 echo [1/3] 检查 Python 虚拟环境...
 if not exist ".venv" (
-    python -m venv .venv
+    where python >nul 2>nul
+    if %errorlevel% equ 0 (
+        python -m venv .venv
+    ) else (
+        py -m venv .venv
+    )
 )
 
 echo [2/3] 安装/更新依赖...

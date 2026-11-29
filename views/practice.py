@@ -1,61 +1,175 @@
 import streamlit as st
-from curriculum import TOPICS, generate_question, check_answer
-from db import add_xp, log_mistake
+from curriculum import DOMAINS, TOPICS, FICHES_METHODES, generate_question, check_answer
+from db import add_xp, log_mistake, record_topic_attempt, get_topic_progress, update_best_combo
+from gamification import TOPIC_ICONS, topic_stars, generate_mcq_choices
 
 lang = st.session_state.lang
-st.header("🎯 Entraînement dynamique" if lang == "FR" else "🎯 Dynamisches Training")
+is_fr = lang == "FR"
 
-topic_key = st.selectbox(
-    "Chapitre / Thema",
-    options=list(TOPICS.keys()),
-    format_func=lambda k: TOPICS[k][lang],
-)
+st.header("🎯 Entraînement iParcours 6e" if is_fr else "🎯 Dynamisches Training (iParcours 6e)")
 
-# 切换章节或语言时自动刷新题目
+all_topic_keys = list(TOPICS.keys())
+if "selected_topic" not in st.session_state or st.session_state.selected_topic not in TOPICS:
+    st.session_state.selected_topic = all_topic_keys[0]
+if "combo" not in st.session_state:
+    st.session_state.combo = 0
+
+# 1. 按 iParcours 2025 四大色系领域筛选关卡卡片
+progress_map = get_topic_progress()
+
+with st.expander("🗺️ " + ("Carte des chapitres iParcours 6e (Édition 2025)" if is_fr else "Kapitelübersicht iParcours 6e (2025)"), expanded=True):
+    dom_options = ["all"] + list(DOMAINS.keys())
+    dom_filter = st.radio(
+        "Domaine / Bereich",
+        options=dom_options,
+        format_func=lambda d: (
+            ("📚 Tous (12)" if is_fr else "📚 Alle (12)")
+            if d == "all"
+            else f"{DOMAINS[d]['badge']} {DOMAINS[d][lang]}"
+        ),
+        horizontal=True,
+    )
+
+    visible_keys = [
+        k for k in all_topic_keys
+        if dom_filter == "all" or TOPICS[k]["domain"] == dom_filter
+    ]
+
+    cols = st.columns(3)
+    for idx, key in enumerate(visible_keys):
+        info = progress_map.get(key, {"correct": 0, "attempts": 0})
+        stars_str, _ = topic_stars(info["correct"])
+        icon = TOPIC_ICONS.get(key, "📘")
+        dom_badge = DOMAINS[TOPICS[key]["domain"]]["badge"]
+        is_selected = st.session_state.selected_topic == key
+        with cols[idx % 3]:
+            with st.container(border=True):
+                st.markdown(f"**{dom_badge} {icon} {TOPICS[key][lang]}**")
+                st.caption(f"{stars_str} · {info['correct']} ✅")
+                st.progress(min(1.0, info["correct"] / 10))
+                btn_label = ("✅ En cours" if is_fr else "✅ Aktiv") if is_selected else ("Choisir" if is_fr else "Wählen")
+                if st.button(
+                    btn_label,
+                    key=f"pick_topic_{key}",
+                    type="primary" if is_selected else "secondary",
+                    use_container_width=True,
+                ):
+                    st.session_state.selected_topic = key
+                    st.session_state.practice_feedback = None
+                    st.session_state.practice_answered = False
+                    st.rerun()
+
+topic_key = st.session_state.selected_topic
+
+# 2. 答题模式切换（iPad 大按钮点选 vs 键盘输入） + 连击展示
+top_col1, top_col2 = st.columns([2, 1])
+with top_col1:
+    mode_label = st.radio(
+        "Mode de réponse / Antwortmodus",
+        options=["mcq", "input"],
+        format_func=lambda m: (
+            ("👆 Choix rapide (iPad)" if is_fr else "👆 Schnellwahl (iPad)")
+            if m == "mcq"
+            else ("⌨️ Saisie libre" if is_fr else "⌨️ Freie Eingabe")
+        ),
+        horizontal=True,
+    )
+with top_col2:
+    if st.session_state.combo >= 2:
+        st.markdown(
+            f'<div class="lfa-combo-pill">🔥 Combo x{st.session_state.combo} !</div>',
+            unsafe_allow_html=True,
+        )
+
+# 切换章节或语言时刷新题目
 q_state_key = f"current_q_{topic_key}_{lang}"
 if q_state_key not in st.session_state:
     st.session_state[q_state_key] = generate_question(topic_key, lang)
+    st.session_state[f"choices_{q_state_key}"] = generate_mcq_choices(st.session_state[q_state_key]["answer"])
     st.session_state.practice_feedback = None
+    st.session_state.practice_answered = False
 
 q = st.session_state[q_state_key]
+choices = st.session_state.get(f"choices_{q_state_key}") or generate_mcq_choices(q["answer"])
 
-# 展示题目
-with st.container(border=True):
-    st.markdown(f"**{q['prompt']}**")
-    st.latex(q["latex"])
 
-    # 双语术语提示（防卡壳但不直接剧透答案）
-    with st.expander("💡 Aide vocabulaire FR ↔ DE / Vokabelhilfe"):
-        for fr, de in q["terms"].items():
-            st.write(f"🇫🇷 {fr}  ↔  🇩🇪 {de}")
-
-# 答题表单
-with st.form("practice_form", clear_on_submit=False):
-    user_ans = st.text_input("Ta réponse / Deine Antwort", placeholder=q["placeholder"])
-    submitted = st.form_submit_button("✅ Valider / Prüfen", type="primary")
-
-if submitted:
+def _handle_submission(user_ans: str):
+    if st.session_state.get("practice_answered"):
+        return
     ok, status = check_answer(user_ans, q["answer"])
     if status == "empty":
-        st.warning("Entre une réponse d'abord !" if lang == "FR" else "Gib zuerst eine Antwort ein!")
-    elif status == "parse_error":
-        st.error("Format non reconnu (ex: 3/4 ou -2)." if lang == "FR" else "Format nicht erkannt (z.B. 3/4 oder -2).")
-    elif ok:
-        add_xp(10)
+        st.warning("Entre une réponse d'abord !" if is_fr else "Gib zuerst eine Antwort ein!")
+        return
+    if status == "parse_error":
+        st.error("Format non reconnu (ex: 3/4 ou 12,5)." if is_fr else "Format nicht erkannt (z.B. 3/4 oder 12,5).")
+        return
+
+    st.session_state.practice_answered = True
+    record_topic_attempt(q["topic"], ok)
+
+    if ok:
+        st.session_state.combo += 1
+        update_best_combo(st.session_state.combo)
+        bonus = min(15, (st.session_state.combo - 1) * 3) if st.session_state.combo >= 2 else 0
+        earned = 10 + bonus
+        add_xp(earned)
+        if st.session_state.combo in (3, 5, 10):
+            st.balloons()
+        combo_txt = f" (🔥 Combo x{st.session_state.combo}, +{bonus} bonus)" if bonus else ""
         st.session_state.practice_feedback = (
             "success",
-            f"🎉 Bravo ! +10 XP\n\n{q['explanation']}"
-            if lang == "FR"
-            else f"🎉 Super! +10 XP\n\n{q['explanation']}",
+            (f"🎉 Bravo ! +{earned} XP{combo_txt}\n\n{q['explanation']}"
+             if is_fr
+             else f"🎉 Super! +{earned} XP{combo_txt}\n\n{q['explanation']}"),
         )
     else:
+        st.session_state.combo = 0
         log_mistake(q["topic"], q["lang"], q["prompt"], q["latex"], q["answer"], user_ans, q["explanation"])
         st.session_state.practice_feedback = (
             "error",
-            f"❌ Pas tout à fait (ajouté au carnet d'erreurs).\n\n{q['explanation']}"
-            if lang == "FR"
-            else f"❌ Leider falsch (im Fehlerheft gespeichert).\n\n{q['explanation']}",
+            (f"❌ Pas tout à fait (ajouté au carnet d'erreurs).\n\n{q['explanation']}"
+             if is_fr
+             else f"❌ Leider falsch (im Fehlerheft gespeichert).\n\n{q['explanation']}"),
         )
+
+
+# 3. 展示题目 + 方法卡 + 双语词条提示
+with st.container(border=True):
+    dom_badge = DOMAINS[TOPICS[topic_key]["domain"]]["badge"]
+    st.markdown(f"**{dom_badge} {TOPIC_ICONS.get(topic_key, '📘')} {TOPICS[topic_key][lang]}**")
+    st.markdown(f"#### {q['prompt']}")
+    st.latex(q["latex"])
+
+    help_c1, help_c2 = st.columns(2)
+    with help_c1:
+        with st.expander("📑 Fiche Méthode" if is_fr else "📑 Methodenblatt"):
+            st.markdown(FICHES_METHODES[topic_key][lang])
+    with help_c2:
+        with st.expander("💡 Vocabulaire FR ↔ DE" if is_fr else "💡 Vokabelhilfe FR ↔ DE"):
+            for fr, de in q["terms"].items():
+                st.write(f"🇫🇷 {fr}  ↔  🇩🇪 {de}")
+
+# 4. 答题区
+if mode_label == "mcq":
+    c1, c2 = st.columns(2)
+    for idx, choice in enumerate(choices):
+        target_col = c1 if idx % 2 == 0 else c2
+        with target_col:
+            if st.button(
+                f"🔹 {choice}",
+                key=f"mcq_{q_state_key}_{idx}_{choice}",
+                disabled=st.session_state.get("practice_answered", False),
+                use_container_width=True,
+            ):
+                _handle_submission(choice)
+                st.rerun()
+else:
+    with st.form("practice_form", clear_on_submit=False):
+        user_ans = st.text_input("Ta réponse / Deine Antwort", placeholder=q["placeholder"])
+        submitted = st.form_submit_button("✅ Valider / Prüfen", type="primary", use_container_width=True)
+    if submitted:
+        _handle_submission(user_ans)
+        st.rerun()
 
 if st.session_state.get("practice_feedback"):
     kind, msg = st.session_state.practice_feedback
@@ -64,7 +178,13 @@ if st.session_state.get("practice_feedback"):
     else:
         st.error(msg)
 
-if st.button("➡️ Question suivante / Nächste Aufgabe"):
+if st.button(
+    "➡️ Question suivante / Nächste Aufgabe",
+    type="primary" if st.session_state.get("practice_answered") else "secondary",
+    use_container_width=True,
+):
     st.session_state[q_state_key] = generate_question(topic_key, lang)
+    st.session_state[f"choices_{q_state_key}"] = generate_mcq_choices(st.session_state[q_state_key]["answer"])
     st.session_state.practice_feedback = None
+    st.session_state.practice_answered = False
     st.rerun()
