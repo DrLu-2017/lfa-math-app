@@ -18,6 +18,8 @@ from db import (
     delete_student,
     create_family,
     add_xp,
+    update_student_pin,
+    reset_student_onboarding,
 )
 from gamification import AVATARS, get_level_info, topic_mastery, compute_island_stars
 from themes import get_theme_meta
@@ -53,8 +55,9 @@ top_l, top_r = st.columns([4, 1])
 with top_l:
     st.caption(f"🏡 家庭：**{fam['family_name']}** · 🏝️ 小岛名：**{fam['island_name']}** · 👶 孩子账号数：**{len(members)}**")
 with top_r:
-    if st.button("🔒 锁定退出", use_container_width=True):
+    if st.button("🔒 锁定并退出家长模式", use_container_width=True):
         st.session_state.parent_unlocked = False
+        st.session_state.auth_role = None
         st.rerun()
 
 open_reqs = get_help_requests(status="open", family_id=fam_id)
@@ -299,16 +302,18 @@ with tab_family:
                         st.warning("请输入孩子昵称！")
                     else:
                         add_student(fam_id, c_name, c_av)
-                        st.success(f"✅ 已创建 {c_av} {c_name}！现在可在侧边栏切换身份，或在「✈️ 家庭串门」参观他的小岛。")
+                        st.success(f"✅ 已创建 {c_av} {c_name}！孩子下次从登录大厅点击头像登录时，会亲自挑选冒险主题与角色。")
                         st.rerun()
 
     with col_f2:
         with st.container(border=True):
             st.subheader("👶 管理当前家庭的孩子")
             for m in members:
+                ms = get_stats(m["id"])
+                status_txt = "✅ 已完成首次建角" if ms["onboarded"] else "✨ 待首次登录选主题"
                 r1, r2 = st.columns([3, 1])
-                r1.markdown(f"### {m['avatar']} {m['username']}")
-                r1.caption(f"⚡ {m['xp']} XP · 🔔 {m['coins']} 铃钱")
+                r1.markdown(f"### {ms['avatar']} {ms['username']}")
+                r1.caption(f"⚡ {ms['xp']} XP · {status_txt} · {'🔒 已设登录码' if ms['child_pin'] else '🔓 1键直登'}")
                 if len(members) > 1:
                     if r2.button("🗑️ 移除", key=f"rm_stu_{m['id']}", use_container_width=True):
                         delete_student(m["id"], fam_id)
@@ -318,6 +323,18 @@ with tab_family:
                         st.rerun()
                 else:
                     r2.caption("唯一成员")
+
+                with st.expander(f"⚙️ {ms['username']} 登录码 / 重选引导"):
+                    cp_in = st.text_input("孩子登录 PIN（留空则免密 1 键登录）", value=ms["child_pin"], max_chars=8, key=f"cpin_edit_{m['id']}")
+                    b_col1, b_col2 = st.columns(2)
+                    if b_col1.button("💾 保存登录码", key=f"save_cpin_{m['id']}", use_container_width=True):
+                        update_student_pin(m["id"], cp_in)
+                        st.success("✅ 已保存！")
+                        st.rerun()
+                    if b_col2.button("🔄 重置首次建角引导", key=f"rst_onb_{m['id']}", use_container_width=True):
+                        reset_student_onboarding(m["id"])
+                        st.toast("✨ 下次该孩子登录时将重新进入人物与主题创建向导！")
+                        st.rerun()
 
         with st.container(border=True):
             st.subheader("🏡 新建另一个家庭（多家庭隔离）")

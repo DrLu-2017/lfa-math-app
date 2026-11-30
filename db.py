@@ -72,11 +72,17 @@ def init_db():
                 inventory TEXT DEFAULT '',
                 theme TEXT DEFAULT 'nook',
                 theme_worlds TEXT DEFAULT '{}',
+                onboarded INTEGER DEFAULT 0,
+                child_pin TEXT DEFAULT '',
                 created_at TEXT DEFAULT ''
             )
         """)
         _ensure_column(conn, "students", "theme", "TEXT DEFAULT 'nook'")
         _ensure_column(conn, "students", "theme_worlds", "TEXT DEFAULT '{}'")
+        _ensure_column(conn, "students", "onboarded", "INTEGER DEFAULT 0")
+        _ensure_column(conn, "students", "child_pin", "TEXT DEFAULT ''")
+        # 若已有历史活跃数据(xp > 0)，自动标记已完成初次引导，新账号则保留 onboarded=0
+        conn.execute("UPDATE students SET onboarded = 1 WHERE xp > 0 AND onboarded = 0")
 
         # 迁移旧版单用户 user_stats -> families + students
         fam_count = conn.execute("SELECT COUNT(*) FROM families").fetchone()[0]
@@ -255,7 +261,25 @@ def get_family(family_id: int = 1) -> dict:
 
 
 def create_family(family_name: str, island_name: str, parent_pin: str, first_child_name: str, first_child_avatar: str = "🦊") -> tuple[int, int]:
+    return create_family_with_children(
+        family_name,
+        island_name,
+        parent_pin,
+        [(first_child_name, first_child_avatar)],
+    )
+
+
+def create_family_with_children(
+    family_name: str,
+    island_name: str,
+    parent_pin: str,
+    children: list[tuple[str, str]],
+) -> tuple[int, int]:
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    clean_children = [(n.strip()[:24], av) for n, av in children if n and n.strip()]
+    if not clean_children:
+        clean_children = [("Explorateur", "🦊")]
+
     with get_conn() as conn:
         cur = conn.execute(
             "INSERT INTO families (family_name, island_name, parent_pin, created_at) VALUES (?, ?, ?, ?)",
@@ -267,22 +291,25 @@ def create_family(family_name: str, island_name: str, parent_pin: str, first_chi
             ),
         )
         fam_id = cur.lastrowid
-        cur_s = conn.execute(
-            """
-            INSERT INTO students (family_id, username, avatar, island_grid, inventory, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (
-                fam_id,
-                first_child_name.strip()[:24] or "Explorateur",
-                first_child_avatar,
-                json.dumps(DEFAULT_ISLAND_GRID),
-                json.dumps(DEFAULT_INVENTORY),
-                now_str,
-            ),
-        )
-        stu_id = cur_s.lastrowid
-    return fam_id, stu_id
+        first_stu_id = None
+        for cname, cav in clean_children:
+            cur_s = conn.execute(
+                """
+                INSERT INTO students (family_id, username, avatar, island_grid, inventory, onboarded, created_at)
+                VALUES (?, ?, ?, ?, ?, 0, ?)
+                """,
+                (
+                    fam_id,
+                    cname,
+                    cav,
+                    json.dumps(DEFAULT_ISLAND_GRID),
+                    json.dumps(DEFAULT_INVENTORY),
+                    now_str,
+                ),
+            )
+            if first_stu_id is None:
+                first_stu_id = cur_s.lastrowid
+    return fam_id, first_stu_id
 
 
 def update_family(family_id: int, family_name: str, island_name: str):
@@ -406,6 +433,8 @@ def get_stats(student_id: int = 1) -> dict:
         "username": stu["username"],
         "avatar": stu["avatar"],
         "theme": theme_key,
+        "onboarded": bool(stu["onboarded"]) if "onboarded" in stu.keys() else False,
+        "child_pin": (stu["child_pin"] or "") if "child_pin" in stu.keys() else "",
         "xp": stu["xp"] or 0,
         "coins": stu["coins"] or 0,
         "streak": stu["streak"] or 0,
@@ -429,6 +458,37 @@ def set_student_theme(student_id: int, theme_key: str):
         return
     with get_conn() as conn:
         conn.execute("UPDATE students SET theme = ? WHERE id = ?", (theme_key, student_id))
+
+
+def complete_student_onboarding(
+    student_id: int,
+    username: str,
+    avatar: str,
+    theme_key: str,
+    child_pin: str = "",
+):
+    clean_name = username.strip()[:24] or "Explorateur"
+    clean_theme = theme_key if theme_key in THEMES else "nook"
+    clean_pin = child_pin.strip()[:8]
+    with get_conn() as conn:
+        conn.execute(
+            """
+            UPDATE students
+            SET username = ?, avatar = ?, theme = ?, child_pin = ?, onboarded = 1
+            WHERE id = ?
+            """,
+            (clean_name, avatar, clean_theme, clean_pin, student_id),
+        )
+
+
+def update_student_pin(student_id: int, child_pin: str):
+    with get_conn() as conn:
+        conn.execute("UPDATE students SET child_pin = ? WHERE id = ?", (child_pin.strip()[:8], student_id))
+
+
+def reset_student_onboarding(student_id: int):
+    with get_conn() as conn:
+        conn.execute("UPDATE students SET onboarded = 0 WHERE id = ?", (student_id,))
 
 
 def update_profile(username: str, avatar: str, student_id: int = 1):

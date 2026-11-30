@@ -2,6 +2,7 @@ import streamlit as st
 from db import init_db, get_families, get_students_in_family, get_stats
 from gamification import inject_custom_css, get_level_info
 from themes import get_theme_meta
+from views.portal import render_login_portal, render_onboarding_wizard
 
 st.set_page_config(page_title="LFA Math Universe · 6e", page_icon="🏝️", layout="wide")
 init_db()
@@ -10,8 +11,8 @@ if "lang" not in st.session_state:
     st.session_state.lang = "FR"
 if "combo" not in st.session_state:
     st.session_state.combo = 0
-if "user_role" not in st.session_state:
-    st.session_state.user_role = "student"
+if "auth_role" not in st.session_state:
+    st.session_state.auth_role = None  # None | "student" | "parent"
 
 families = get_families()
 fam_ids = [f["id"] for f in families]
@@ -23,18 +24,36 @@ stu_ids = [s["id"] for s in students_in_fam]
 if "active_student_id" not in st.session_state or st.session_state.active_student_id not in stu_ids:
     st.session_state.active_student_id = stu_ids[0]
 
+# ==========================================
+# 1. 未登录时：显示 Google 家庭风格登录大厅
+# ==========================================
+if st.session_state.auth_role is None:
+    inject_custom_css("nook")
+    render_login_portal()
+    st.stop()
+
 stats = get_stats(st.session_state.active_student_id)
-active_theme = stats.get("theme", "nook") if st.session_state.user_role == "student" else "nook"
-inject_custom_css(active_theme)
-t_meta = get_theme_meta(active_theme)
 is_fr = st.session_state.lang == "FR"
 
 # ==========================================
-# 侧边栏：家庭与多主题切换面板
+# 2. 学生首次登录：显示角色创建与主题选择向导
+# ==========================================
+if st.session_state.auth_role == "student" and not stats["onboarded"]:
+    preview_theme = st.session_state.get("onb_theme", stats.get("theme", "nook"))
+    inject_custom_css(preview_theme)
+    render_onboarding_wizard(stats["student_id"])
+    st.stop()
+
+active_theme = stats.get("theme", "nook") if st.session_state.auth_role == "student" else "nook"
+inject_custom_css(active_theme)
+t_meta = get_theme_meta(active_theme)
+
+# ==========================================
+# 3. 已登录后的侧边栏面板
 # ==========================================
 with st.sidebar:
     st.markdown(f"## {t_meta['icon']} {stats['island_name']}")
-    st.caption(f"🏡 {stats['family_name']} · {t_meta[st.session_state.lang]}")
+    st.caption(f"🏡 {stats['family_name']}")
 
     st.session_state.lang = st.radio(
         "Langue / Sprache",
@@ -43,61 +62,16 @@ with st.sidebar:
         index=0 if st.session_state.lang == "FR" else 1,
     )
     is_fr = st.session_state.lang == "FR"
-
-    if len(families) > 1:
-        fam_map = {f["id"]: f"🏡 {f['family_name']} ({f['island_name']})" for f in families}
-        chosen_fam = st.selectbox(
-            "Famille / Familie",
-            options=fam_ids,
-            index=fam_ids.index(st.session_state.active_family_id),
-            format_func=lambda fid: fam_map[fid],
-        )
-        if chosen_fam != st.session_state.active_family_id:
-            st.session_state.active_family_id = chosen_fam
-            new_members = get_students_in_family(chosen_fam)
-            st.session_state.active_student_id = new_members[0]["id"]
-            st.session_state.parent_unlocked = False
-            st.session_state.combo = 0
-            st.rerun()
-
-    role_choice = st.radio(
-        "Mode / Modus",
-        options=["student", "parent"],
-        index=0 if st.session_state.user_role == "student" else 1,
-        format_func=lambda r: (
-            ("🎒 Espace Enfant" if is_fr else "🎒 Kinder-Modus")
-            if r == "student"
-            else ("👨‍👩‍👧 Espace Parent" if is_fr else "👨‍👩‍👧 Eltern-Modus")
-            + (f" (🆘 {stats['open_sos']})" if stats["open_sos"] > 0 else "")
-        ),
-        horizontal=True,
-    )
-    if role_choice != st.session_state.user_role:
-        st.session_state.user_role = role_choice
-        st.rerun()
-
     st.divider()
 
-    if st.session_state.user_role == "student":
-        stu_map = {s["id"]: f"{s['avatar']} {s['username']}" for s in students_in_fam}
-        chosen_stu = st.selectbox(
-            "Joueur / Spieler",
-            options=stu_ids,
-            index=stu_ids.index(st.session_state.active_student_id),
-            format_func=lambda sid_opt: stu_map[sid_opt],
-        )
-        if chosen_stu != st.session_state.active_student_id:
-            st.session_state.active_student_id = chosen_stu
-            st.session_state.combo = 0
-            st.session_state.practice_feedback = None
-            st.session_state.practice_answered = False
-            st.rerun()
-
+    if st.session_state.auth_role == "student":
         lvl = get_level_info(stats["xp"], st.session_state.lang, active_theme)
+        st.markdown(f"### {stats['avatar']} {stats['username']}")
+        st.caption(f"{t_meta['icon']} {t_meta[st.session_state.lang]}")
         st.markdown(
-            f"### {lvl['icon']} Niv. {lvl['level']} — {lvl['title']}"
+            f"**{lvl['icon']} Niv. {lvl['level']} — {lvl['title']}**"
             if is_fr
-            else f"### {lvl['icon']} Lv. {lvl['level']} — {lvl['title']}"
+            else f"**{lvl['icon']} Lv. {lvl['level']} — {lvl['title']}**"
         )
         st.progress(lvl["progress"])
         if lvl["xp_to_next"] > 0:
@@ -124,16 +98,26 @@ with st.sidebar:
         if stats["pending_mistakes"] > 0:
             st.warning(f"📌 Erreurs : **{stats['pending_mistakes']}**")
     else:
+        st.markdown("### 👨‍👩‍👧 " + ("Mode Parent" if is_fr else "Eltern-Modus"))
         st.info(
             f"🏡 **{stats['family_name']}**\n\n"
             f"👶 Enfants : **{len(students_in_fam)}**\n\n"
             f"🆘 SOS ouverts : **{stats['open_sos']}**"
         )
 
+    st.divider()
+    if st.button("🚪 " + ("Changer de compte / Quitter" if is_fr else "Konto wechseln / Abmelden"), use_container_width=True):
+        st.session_state.auth_role = None
+        st.session_state.parent_unlocked = False
+        st.session_state.combo = 0
+        st.session_state.practice_feedback = None
+        st.session_state.practice_answered = False
+        st.rerun()
+
 # ==========================================
-# 多页面导航
+# 4. 多页面导航
 # ==========================================
-if st.session_state.user_role == "parent":
+if st.session_state.auth_role == "parent":
     pages = [
         st.Page("views/parent.py", title="Console Familiale" if is_fr else "Eltern-Konsole", icon="👨‍👩‍👧"),
     ]
