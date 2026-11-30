@@ -1,9 +1,11 @@
 import streamlit as st
-from db import get_unresolved_mistakes, mark_mistake_resolved, add_xp
+from db import get_unresolved_mistakes, mark_mistake_resolved, add_xp, get_stats
 from curriculum import check_answer
+from themes import get_theme_meta
 
 sid = st.session_state.get("active_student_id", 1)
 lang = st.session_state.lang
+cur_icon = get_theme_meta(get_stats(sid).get("theme", "nook"))["currency_icon"]
 st.header("🔁 Carnet d'erreurs" if lang == "FR" else "🔁 Fehlerheft")
 
 mistakes = get_unresolved_mistakes(student_id=sid)
@@ -25,7 +27,7 @@ else:
                 if ok:
                     mark_mistake_resolved(m["id"])
                     add_xp(15, coins=5, student_id=sid)
-                    st.toast("🎉 Erreur corrigée ! +15 XP & +5 🔔")
+                    st.toast(f"🎉 Erreur corrigée ! +15 XP & +5 {cur_icon}")
                     st.rerun()
                 else:
                     st.error(f"Pas encore ! Indice : {m['explanation']}")

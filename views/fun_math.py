@@ -2,12 +2,14 @@ from __future__ import annotations
 import random
 import streamlit as st
 from curriculum import check_answer
-from db import add_xp, record_fun_math_solved, create_help_request
+from db import add_xp, get_stats, record_fun_math_solved, create_help_request
 from gamification import generate_mcq_choices
+from themes import get_theme_meta
 
 sid = st.session_state.get("active_student_id", 1)
 lang = st.session_state.lang
 is_fr = lang == "FR"
+cur_icon = get_theme_meta(get_stats(sid).get("theme", "nook"))["currency_icon"]
 
 st.header("🎪 Maths Magiques & Défis Kangourou" if is_fr else "🎪 Mathe-Magie & Knobel-Arena")
 st.caption(
@@ -271,9 +273,9 @@ def _render_puzzle_controls(state_prefix: str, puzzle: dict, topic_tag: str, gen
                     st.balloons()
                     st.session_state[fb_key] = (
                         "success",
-                        f"🎉 Génial ! +15 XP & +5 🔔\n\n{puzzle['explanation']}"
+                        f"🎉 Génial ! +15 XP & +5 {cur_icon}\n\n{puzzle['explanation']}"
                         if is_fr
-                        else f"🎉 Klasse! +15 XP & +5 🔔\n\n{puzzle['explanation']}",
+                        else f"🎉 Klasse! +15 XP & +5 {cur_icon}\n\n{puzzle['explanation']}",
                     )
                 else:
                     st.session_state[fb_key] = (

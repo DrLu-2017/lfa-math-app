@@ -3,11 +3,12 @@ from contextlib import contextmanager
 import json
 import sqlite3
 from datetime import date, datetime
+from themes import THEMES, DEFAULT_GRID, DEFAULT_INVENTORY as THEME_DEFAULT_INV, normalize_grid_and_inv
 
 DB_PATH = "lfa_math.db"
 
-DEFAULT_ISLAND_GRID = ["tent", "pine", "flower", "empty", "empty", "empty", "empty", "empty"]
-DEFAULT_INVENTORY = ["tent", "pine", "flower"]
+DEFAULT_ISLAND_GRID = list(DEFAULT_GRID)
+DEFAULT_INVENTORY = list(THEME_DEFAULT_INV)
 
 
 @contextmanager
@@ -69,9 +70,13 @@ def init_db():
                 daily_claimed INTEGER DEFAULT 0,
                 island_grid TEXT DEFAULT '',
                 inventory TEXT DEFAULT '',
+                theme TEXT DEFAULT 'nook',
+                theme_worlds TEXT DEFAULT '{}',
                 created_at TEXT DEFAULT ''
             )
         """)
+        _ensure_column(conn, "students", "theme", "TEXT DEFAULT 'nook'")
+        _ensure_column(conn, "students", "theme_worlds", "TEXT DEFAULT '{}'")
 
         # 迁移旧版单用户 user_stats -> families + students
         fam_count = conn.execute("SELECT COUNT(*) FROM families").fetchone()[0]
@@ -372,8 +377,25 @@ def get_stats(student_id: int = 1) -> dict:
             (stu["family_id"], student_id),
         ).fetchone()[0]
 
-    grid = json.loads(stu["island_grid"]) if stu["island_grid"] else list(DEFAULT_ISLAND_GRID)
-    inv = json.loads(stu["inventory"]) if stu["inventory"] else list(DEFAULT_INVENTORY)
+    theme_key = stu["theme"] if "theme" in stu.keys() and stu["theme"] in THEMES else "nook"
+    worlds = {}
+    if "theme_worlds" in stu.keys() and stu["theme_worlds"]:
+        try:
+            worlds = json.loads(stu["theme_worlds"])
+        except Exception:
+            worlds = {}
+
+    if theme_key in worlds:
+        raw_grid = worlds[theme_key].get("grid")
+        raw_inv = worlds[theme_key].get("inventory")
+    elif theme_key == "nook":
+        raw_grid = json.loads(stu["island_grid"]) if stu["island_grid"] else list(DEFAULT_ISLAND_GRID)
+        raw_inv = json.loads(stu["inventory"]) if stu["inventory"] else list(DEFAULT_INVENTORY)
+    else:
+        raw_grid = list(DEFAULT_GRID)
+        raw_inv = list(THEME_DEFAULT_INV)
+
+    grid, inv = normalize_grid_and_inv(theme_key, raw_grid, raw_inv)
 
     return {
         "student_id": stu["id"],
@@ -383,6 +405,7 @@ def get_stats(student_id: int = 1) -> dict:
         "parent_pin": fam["parent_pin"] if fam else "0000",
         "username": stu["username"],
         "avatar": stu["avatar"],
+        "theme": theme_key,
         "xp": stu["xp"] or 0,
         "coins": stu["coins"] or 0,
         "streak": stu["streak"] or 0,
@@ -399,6 +422,13 @@ def get_stats(student_id: int = 1) -> dict:
         "unread_sos_replies": unread_sos_replies,
         "active_missions": active_missions,
     }
+
+
+def set_student_theme(student_id: int, theme_key: str):
+    if theme_key not in THEMES:
+        return
+    with get_conn() as conn:
+        conn.execute("UPDATE students SET theme = ? WHERE id = ?", (theme_key, student_id))
 
 
 def update_profile(username: str, avatar: str, student_id: int = 1):
@@ -552,16 +582,43 @@ def mark_mistake_resolved(mistake_id: int):
 
 
 # ==========================================
-# 动森风格数学小岛 & Nook 商店 (Island & Shop)
+# 多主题养成基地 & 商店 (World & Shop)
 # ==========================================
+def _load_theme_world(row_dict: dict) -> tuple[str, dict, list[str], list[str]]:
+    theme_key = row_dict.get("theme") if row_dict.get("theme") in THEMES else "nook"
+    worlds = {}
+    if row_dict.get("theme_worlds"):
+        try:
+            worlds = json.loads(row_dict["theme_worlds"])
+        except Exception:
+            worlds = {}
+
+    if theme_key in worlds:
+        raw_grid = worlds[theme_key].get("grid")
+        raw_inv = worlds[theme_key].get("inventory")
+    elif theme_key == "nook":
+        raw_grid = json.loads(row_dict["island_grid"]) if row_dict.get("island_grid") else list(DEFAULT_ISLAND_GRID)
+        raw_inv = json.loads(row_dict["inventory"]) if row_dict.get("inventory") else list(DEFAULT_INVENTORY)
+    else:
+        raw_grid = list(DEFAULT_GRID)
+        raw_inv = list(THEME_DEFAULT_INV)
+
+    grid, inv = normalize_grid_and_inv(theme_key, raw_grid, raw_inv)
+    return theme_key, worlds, grid, inv
+
+
 def buy_island_item(student_id: int, item_id: str, price: int) -> tuple[bool, str]:
     with get_conn() as conn:
-        row = conn.execute("SELECT coins, inventory, island_grid FROM students WHERE id = ?", (student_id,)).fetchone()
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT coins, inventory, island_grid, theme, theme_worlds FROM students WHERE id = ?",
+            (student_id,),
+        ).fetchone()
         if not row:
             return False, "not_found"
-        coins = row[0] or 0
-        inv = json.loads(row[1]) if row[1] else list(DEFAULT_INVENTORY)
-        grid = json.loads(row[2]) if row[2] else list(DEFAULT_ISLAND_GRID)
+        row_dict = dict(row)
+        coins = row_dict["coins"] or 0
+        theme_key, worlds, grid, inv = _load_theme_world(row_dict)
 
         if item_id in inv:
             return False, "already_owned"
@@ -569,25 +626,47 @@ def buy_island_item(student_id: int, item_id: str, price: int) -> tuple[bool, st
             return False, "not_enough_coins"
 
         inv.append(item_id)
-        # 如果小岛有空地，自动帮忙摆上去！
         if "empty" in grid:
             idx = grid.index("empty")
             grid[idx] = item_id
 
-        conn.execute(
-            "UPDATE students SET coins = ?, inventory = ?, island_grid = ? WHERE id = ?",
-            (coins - price, json.dumps(inv), json.dumps(grid), student_id),
-        )
+        worlds[theme_key] = {"grid": grid, "inventory": inv}
+        if theme_key == "nook":
+            conn.execute(
+                "UPDATE students SET coins = ?, inventory = ?, island_grid = ?, theme_worlds = ? WHERE id = ?",
+                (coins - price, json.dumps(inv), json.dumps(grid), json.dumps(worlds), student_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE students SET coins = ?, theme_worlds = ? WHERE id = ?",
+                (coins - price, json.dumps(worlds), student_id),
+            )
     return True, "ok"
 
 
 def set_island_slot(student_id: int, slot_idx: int, item_id: str):
     with get_conn() as conn:
-        row = conn.execute("SELECT island_grid FROM students WHERE id = ?", (student_id,)).fetchone()
-        grid = json.loads(row[0]) if row and row[0] else list(DEFAULT_ISLAND_GRID)
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT inventory, island_grid, theme, theme_worlds FROM students WHERE id = ?",
+            (student_id,),
+        ).fetchone()
+        if not row:
+            return
+        theme_key, worlds, grid, inv = _load_theme_world(dict(row))
         if 0 <= slot_idx < len(grid):
             grid[slot_idx] = item_id
-            conn.execute("UPDATE students SET island_grid = ? WHERE id = ?", (json.dumps(grid), student_id))
+            worlds[theme_key] = {"grid": grid, "inventory": inv}
+            if theme_key == "nook":
+                conn.execute(
+                    "UPDATE students SET island_grid = ?, theme_worlds = ? WHERE id = ?",
+                    (json.dumps(grid), json.dumps(worlds), student_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE students SET theme_worlds = ? WHERE id = ?",
+                    (json.dumps(worlds), student_id),
+                )
 
 
 # ==========================================

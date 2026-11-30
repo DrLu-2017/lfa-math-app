@@ -20,6 +20,7 @@ from db import (
     add_xp,
 )
 from gamification import AVATARS, get_level_info, topic_mastery, compute_island_stars
+from themes import get_theme_meta
 
 fam_id = st.session_state.get("active_family_id", 1)
 fam = get_family(fam_id)
@@ -75,15 +76,18 @@ with tab_dash:
     overview_rows = []
     for m in members:
         ms = get_stats(m["id"])
-        lvl = get_level_info(ms["xp"], "FR")
-        stars = compute_island_stars(ms["inventory"])
+        t_key = ms.get("theme", "nook")
+        tm = get_theme_meta(t_key)
+        lvl = get_level_info(ms["xp"], "FR", t_key)
+        stars = compute_island_stars(ms["inventory"], t_key)
         overview_rows.append(
             {
                 "成员": f"{ms['avatar']} {ms['username']}",
-                "岛屿等级": f"{lvl['icon']} Lv.{lvl['level']} {lvl['title']}",
+                "当前冒险主题": f"{tm['icon']} {tm['FR'].split('(')[0].strip()}",
+                "等级头衔": f"{lvl['icon']} Lv.{lvl['level']} {lvl['title']}",
                 "XP": ms["xp"],
-                "铃钱 🔔": ms["coins"],
-                "小岛星级": "⭐" * stars,
+                "主题代币": f"{ms['coins']} {tm['currency_icon']}",
+                "基地星级": "⭐" * stars,
                 "连续打卡": f"{ms['streak']} 天",
                 "待复习错题": ms["pending_mistakes"],
             }

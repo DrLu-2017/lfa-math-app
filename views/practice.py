@@ -2,6 +2,7 @@ import streamlit as st
 from curriculum import DOMAINS, TOPICS, FICHES_METHODES, generate_question, check_answer
 from db import (
     add_xp,
+    get_stats,
     log_mistake,
     record_topic_attempt,
     get_topic_progress,
@@ -9,10 +10,12 @@ from db import (
     create_help_request,
 )
 from gamification import TOPIC_ICONS, topic_stars, topic_mastery, generate_mcq_choices, get_progressive_hints
+from themes import get_theme_meta
 
 sid = st.session_state.get("active_student_id", 1)
 lang = st.session_state.lang
 is_fr = lang == "FR"
+cur_icon = get_theme_meta(get_stats(sid).get("theme", "nook"))["currency_icon"]
 
 st.header("🎯 Entraînement & Progression RPG" if is_fr else "🎯 Training & Kapitel-Ränge")
 
@@ -129,9 +132,9 @@ def _handle_submission(user_ans: str):
         combo_txt = f" (🔥 Combo x{st.session_state.combo}, +{bonus} bonus)" if bonus else ""
         st.session_state.practice_feedback = (
             "success",
-            (f"🎉 Bravo ! +{earned} XP & +{bell_earned} 🔔{combo_txt}\n\n{q['explanation']}"
+            (f"🎉 Bravo ! +{earned} XP & +{bell_earned} {cur_icon}{combo_txt}\n\n{q['explanation']}"
              if is_fr
-             else f"🎉 Super! +{earned} XP & +{bell_earned} 🔔{combo_txt}\n\n{q['explanation']}"),
+             else f"🎉 Super! +{earned} XP & +{bell_earned} {cur_icon}{combo_txt}\n\n{q['explanation']}"),
         )
     else:
         st.session_state.combo = 0

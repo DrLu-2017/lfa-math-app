@@ -1,10 +1,10 @@
 import streamlit as st
 from db import init_db, get_families, get_students_in_family, get_stats
 from gamification import inject_custom_css, get_level_info
+from themes import get_theme_meta
 
-st.set_page_config(page_title="Nook-Maths 6e · LFA Buc", page_icon="🏝️", layout="wide")
+st.set_page_config(page_title="LFA Math Universe · 6e", page_icon="🏝️", layout="wide")
 init_db()
-inject_custom_css()
 
 if "lang" not in st.session_state:
     st.session_state.lang = "FR"
@@ -24,14 +24,17 @@ if "active_student_id" not in st.session_state or st.session_state.active_studen
     st.session_state.active_student_id = stu_ids[0]
 
 stats = get_stats(st.session_state.active_student_id)
+active_theme = stats.get("theme", "nook") if st.session_state.user_role == "student" else "nook"
+inject_custom_css(active_theme)
+t_meta = get_theme_meta(active_theme)
 is_fr = st.session_state.lang == "FR"
 
 # ==========================================
-# 侧边栏：NookPhone 家庭与用户切换面板
+# 侧边栏：家庭与多主题切换面板
 # ==========================================
 with st.sidebar:
-    st.markdown(f"## 🏝️ {stats['island_name']}")
-    st.caption(f"🏡 {stats['family_name']}")
+    st.markdown(f"## {t_meta['icon']} {stats['island_name']}")
+    st.caption(f"🏡 {stats['family_name']} · {t_meta[st.session_state.lang]}")
 
     st.session_state.lang = st.radio(
         "Langue / Sprache",
@@ -41,7 +44,6 @@ with st.sidebar:
     )
     is_fr = st.session_state.lang == "FR"
 
-    # 若有多个家庭，允许切换家庭
     if len(families) > 1:
         fam_map = {f["id"]: f"🏡 {f['family_name']} ({f['island_name']})" for f in families}
         chosen_fam = st.selectbox(
@@ -58,7 +60,6 @@ with st.sidebar:
             st.session_state.combo = 0
             st.rerun()
 
-    # 身份模式切换：学生空间 vs 家长空间
     role_choice = st.radio(
         "Mode / Modus",
         options=["student", "parent"],
@@ -78,7 +79,6 @@ with st.sidebar:
     st.divider()
 
     if st.session_state.user_role == "student":
-        # 多孩子档案快速切换
         stu_map = {s["id"]: f"{s['avatar']} {s['username']}" for s in students_in_fam}
         chosen_stu = st.selectbox(
             "Joueur / Spieler",
@@ -93,7 +93,7 @@ with st.sidebar:
             st.session_state.practice_answered = False
             st.rerun()
 
-        lvl = get_level_info(stats["xp"], st.session_state.lang)
+        lvl = get_level_info(stats["xp"], st.session_state.lang, active_theme)
         st.markdown(
             f"### {lvl['icon']} Niv. {lvl['level']} — {lvl['title']}"
             if is_fr
@@ -107,11 +107,11 @@ with st.sidebar:
                 else f"Noch **{lvl['xp_to_next']} XP** → {lvl['next_title']}"
             )
         else:
-            st.caption("👑 Légende de l'Île !" if is_fr else "👑 Insel-Legende!")
+            st.caption("👑 Niveau Max !" if is_fr else "👑 Max-Level!")
 
         col1, col2 = st.columns(2)
         col1.metric("⚡ XP", stats["xp"])
-        col2.metric("🔔 Clochettes" if is_fr else "🔔 Sternis", stats["coins"])
+        col2.metric(f"{t_meta['currency_icon']} {t_meta['currency_FR'] if is_fr else t_meta['currency_DE']}", stats["coins"])
 
         col3, col4 = st.columns(2)
         col3.metric("🔥 Streak", f"{stats['streak']} j")
@@ -131,16 +131,18 @@ with st.sidebar:
         )
 
 # ==========================================
-# 多页面导航（根据身份模式切换）
+# 多页面导航
 # ==========================================
 if st.session_state.user_role == "parent":
     pages = [
         st.Page("views/parent.py", title="Console Familiale" if is_fr else "Eltern-Konsole", icon="👨‍👩‍👧"),
     ]
 else:
+    world_title = t_meta["world_FR"] if is_fr else t_meta["world_DE"]
+    shop_title = t_meta["shop_FR"] if is_fr else t_meta["shop_DE"]
     pages = [
-        st.Page("views/home.py", title="Mon Île & Quêtes" if is_fr else "Insel & Quests", icon="🏝️"),
-        st.Page("views/island.py", title="Boutique Nook & Déco" if is_fr else "Nooks Laden & Deko", icon="🏡"),
+        st.Page("views/home.py", title=f"{world_title} & Quêtes" if is_fr else f"{world_title} & Quests", icon=t_meta["icon"]),
+        st.Page("views/island.py", title=f"Thèmes & {shop_title}" if is_fr else f"Themen & {shop_title}", icon="🎨"),
         st.Page("views/practice.py", title="Entraînement" if is_fr else "Übung", icon="🎯"),
         st.Page("views/fun_math.py", title="Maths Magiques & Kangourou" if is_fr else "Mathe-Magie & Rätsel", icon="🎪"),
         st.Page("views/preview.py", title="Labo & Méthodes" if is_fr else "Labor & Methoden", icon="🧪"),

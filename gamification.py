@@ -4,19 +4,17 @@ import re
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 import streamlit as st
+from themes import (
+    THEMES,
+    get_theme_meta,
+    compute_world_stars,
+    render_world_html,
+    get_theme_companion_greeting,
+)
 
 AVATARS = ["🦊", "🦉", "🐼", "🐰", "🐻", "🐸", "🦄", "🐧"]
 
-LEVELS = [
-    {"level": 1, "min_xp": 0, "icon": "⛺", "FR": "Campeur 6e", "DE": "Insel-Neuling"},
-    {"level": 2, "min_xp": 60, "icon": "🌱", "FR": "Jardinier des Nombres", "DE": "Zahlen-Gärtner"},
-    {"level": 3, "min_xp": 150, "icon": "🎣", "FR": "Explorateur du Lagon", "DE": "Lagunen-Entdecker"},
-    {"level": 4, "min_xp": 280, "icon": "🏡", "FR": "Bâtisseur Nook", "DE": "Insel-Baumeister"},
-    {"level": 5, "min_xp": 450, "icon": "🦉", "FR": "Conservateur Thibou", "DE": "Museums-Profi"},
-    {"level": 6, "min_xp": 680, "icon": "🎸", "FR": "Vedette Kéké", "DE": "K.K.-Star"},
-    {"level": 7, "min_xp": 980, "icon": "🏝️", "FR": "Délégué 5 Étoiles", "DE": "5-Sterne-Profi"},
-    {"level": 8, "min_xp": 1400, "icon": "👑", "FR": "Légende de l'Île", "DE": "Insel-Legende"},
-]
+LEVELS = THEMES["nook"]["levels"]
 
 TOPIC_ICONS = {
     "n1_entiers": "🔢",
@@ -33,203 +31,37 @@ TOPIC_ICONS = {
     "d2_d3_probas_prop": "🎲",
 }
 
-# ==========================================
-# 动森小岛商店目录 (Nook's Cranny Catalog)
-# ==========================================
-ISLAND_ITEMS = {
-    "empty": {
-        "emoji": "🌿",
-        "price": 0,
-        "cat": "terrain",
-        "FR": "Herbe sauvage",
-        "DE": "Wiese",
-        "quote_FR": "",
-        "quote_DE": "",
-    },
-    "tent": {
-        "emoji": "⛺",
-        "price": 0,
-        "cat": "building",
-        "FR": "Tente d'accueil",
-        "DE": "Start-Zelt",
-        "quote_FR": "Bienvenue sur ton île de maths !",
-        "quote_DE": "Willkommen auf deiner Mathe-Insel!",
-    },
-    "pine": {
-        "emoji": "🌲",
-        "price": 0,
-        "cat": "nature",
-        "FR": "Sapin parfumé",
-        "DE": "Tannenbaum",
-        "quote_FR": "L'air de l'île est si frais !",
-        "quote_DE": "Die Inselluft ist so frisch!",
-    },
-    "flower": {
-        "emoji": "🌼",
-        "price": 0,
-        "cat": "nature",
-        "FR": "Fleurs jaunes",
-        "DE": "Wiesenblumen",
-        "quote_FR": "Des fleurs pour fêter chaque bonne réponse !",
-        "quote_DE": "Blumen für jede richtige Antwort!",
-    },
-    "sakura": {
-        "emoji": "🌸",
-        "price": 15,
-        "cat": "nature",
-        "FR": "Cerisier en fleurs",
-        "DE": "Kirschblütenbaum",
-        "quote_FR": "Les pétales de sakura portent chance en contrôle !",
-        "quote_DE": "Kirschblüten bringen Glück bei der Klassenarbeit!",
-    },
-    "apple_tree": {
-        "emoji": "🍎",
-        "price": 20,
-        "cat": "nature",
-        "FR": "Pommier fruitier",
-        "DE": "Apfelbaum",
-        "quote_FR": "Des pommes bien rondes pour compter les fractions !",
-        "quote_DE": "Perfekt zum Bruchrechnen!",
-    },
-    "pond": {
-        "emoji": "🪷",
-        "price": 30,
-        "cat": "nature",
-        "FR": "Étang aux nénuphars",
-        "DE": "Seerosenteich",
-        "quote_FR": "Chut... le nénuphar double de taille chaque jour !",
-        "quote_DE": "Die Seerose verdoppelt sich jeden Tag!",
-    },
-    "nook": {
-        "emoji": "🦝",
-        "price": 35,
-        "cat": "villager",
-        "FR": "Tom Nook (Boutique)",
-        "DE": "Tom Nook",
-        "quote_FR": "Oui oui ! Chaque exercice réussi rapporte des Clochettes !",
-        "quote_DE": "Ja, ja! Jede gelöste Aufgabe bringt Sternis!",
-    },
-    "isabelle": {
-        "emoji": "🐶",
-        "price": 40,
-        "cat": "villager",
-        "FR": "Marie (Mairie)",
-        "DE": "Melinda (Rathaus)",
-        "quote_FR": "Bonjour ! N'oublie pas ta Quête du Jour pour avoir 5 étoiles !",
-        "quote_DE": "Hallo! Vergiss deine heutige Insel-Quest nicht!",
-    },
-    "cottage": {
-        "emoji": "🏡",
-        "price": 50,
-        "cat": "building",
-        "FR": "Maison douillette",
-        "DE": "Gemütliches Haus",
-        "quote_FR": "Ta grande maison est prête ! Quel bel abri !",
-        "quote_DE": "Dein eigenes Inselhaus steht bereit!",
-    },
-    "celeste": {
-        "emoji": "🦉",
-        "price": 60,
-        "cat": "villager",
-        "FR": "Céleste (Astronomie)",
-        "DE": "Eufemia",
-        "quote_FR": "Les angles et les triangles dessinent des constellations dans le ciel !",
-        "quote_DE": "Dreiecke und Winkel bilden Sternbilder am Himmel!",
-    },
-    "kk": {
-        "emoji": "🎸",
-        "price": 75,
-        "cat": "villager",
-        "FR": "Kéké Laglisse",
-        "DE": "K.K. Slider",
-        "quote_FR": "Cool ! Enchaîne un Combo x5 et je te joue un concert !",
-        "quote_DE": "Cool! Bei einer 5er-Kombo gibt's ein Konzert!",
-    },
-    "lighthouse": {
-        "emoji": "🗼",
-        "price": 85,
-        "cat": "building",
-        "FR": "Phare du cap",
-        "DE": "Leuchtturm",
-        "quote_FR": "Le phare éclaire tous les défis de géométrie !",
-        "quote_DE": "Der Leuchtturm zeigt dir den Weg!",
-    },
-    "museum": {
-        "emoji": "🏛️",
-        "price": 100,
-        "cat": "building",
-        "FR": "Musée des Maths",
-        "DE": "Mathe-Museum",
-        "quote_FR": "Thibou expose toutes tes découvertes iParcours !",
-        "quote_DE": "Eugen sammelt hier alle deine Erfolge!",
-    },
-    "ferris": {
-        "emoji": "🎡",
-        "price": 120,
-        "cat": "building",
-        "FR": "Grande Roue",
-        "DE": "Riesenrad",
-        "quote_FR": "La fête foraine est ouverte sur ton île !",
-        "quote_DE": "Riesenrad-Spaß auf deiner Mathe-Insel!",
-    },
-}
+ISLAND_ITEMS = THEMES["nook"]["items"]
 
 
-def compute_island_stars(inventory: list[str]) -> int:
-    owned_paid = [k for k in inventory if ISLAND_ITEMS.get(k, {}).get("price", 0) > 0]
-    if len(owned_paid) >= 8:
-        return 5
-    if len(owned_paid) >= 5:
-        return 4
-    if len(owned_paid) >= 3:
-        return 3
-    if len(owned_paid) >= 1:
-        return 2
-    return 1
+def compute_island_stars(inventory: list[str], theme_key: str = "nook") -> int:
+    return compute_world_stars(theme_key, inventory)
 
 
-def render_island_html(island_grid: list[str], island_name: str, owner_name: str, owner_avatar: str, inventory: list[str]) -> str:
-    stars = compute_island_stars(inventory)
-    star_icons = "⭐" * stars + "☆" * (5 - stars)
-    tiles_html = ""
-    for item_id in island_grid[:8]:
-        meta = ISLAND_ITEMS.get(item_id, ISLAND_ITEMS["empty"])
-        cls = "lfa-tile-empty" if item_id == "empty" else "lfa-tile-filled"
-        tiles_html += (
-            f'<div class="lfa-island-tile {cls}">'
-            f'<div class="lfa-tile-emoji">{meta["emoji"]}</div>'
-            f'<div class="lfa-tile-name">{meta["FR"]}</div>'
-            f'</div>'
-        )
-    return f"""
-    <div class="lfa-island-board">
-        <div class="lfa-island-header">
-            <span>🏝️ <strong>{island_name}</strong> · {owner_avatar} {owner_name}</span>
-            <span>{star_icons}</span>
-        </div>
-        <div class="lfa-island-grid">
-            {tiles_html}
-        </div>
-    </div>
-    """
+def render_island_html(
+    island_grid: list[str],
+    island_name: str,
+    owner_name: str,
+    owner_avatar: str,
+    inventory: list[str],
+    theme_key: str = "nook",
+    lang: str = "FR",
+) -> str:
+    return render_world_html(theme_key, island_grid, island_name, owner_name, owner_avatar, inventory, lang)
 
 
-def get_villager_greeting(inventory: list[str], lang: str = "FR") -> tuple[str, str]:
-    villagers = [k for k in inventory if ISLAND_ITEMS.get(k, {}).get("cat") == "villager"]
-    if not villagers:
-        villagers = ["tent"]
-    pick = random.choice(villagers)
-    meta = ISLAND_ITEMS[pick]
-    return f"{meta['emoji']} {meta[lang]}", meta[f"quote_{lang}"]
+def get_villager_greeting(inventory: list[str], lang: str = "FR", theme_key: str = "nook") -> tuple[str, str]:
+    return get_theme_companion_greeting(theme_key, inventory, lang)
 
 
-def get_level_info(xp: int, lang: str = "FR") -> dict:
-    current = LEVELS[0]
+def get_level_info(xp: int, lang: str = "FR", theme_key: str = "nook") -> dict:
+    levels = get_theme_meta(theme_key)["levels"]
+    current = levels[0]
     next_lvl = None
-    for idx, lvl in enumerate(LEVELS):
+    for idx, lvl in enumerate(levels):
         if xp >= lvl["min_xp"]:
             current = lvl
-            next_lvl = LEVELS[idx + 1] if idx + 1 < len(LEVELS) else None
+            next_lvl = levels[idx + 1] if idx + 1 < len(levels) else None
 
     if next_lvl is None:
         progress = 1.0
@@ -287,14 +119,16 @@ def get_badges(stats: dict, topic_progress: dict, lang: str = "FR") -> list[dict
     total_correct = sum(v["correct"] for v in topic_progress.values())
     topics_tried = sum(1 for v in topic_progress.values() if v["correct"] >= 1)
     gold_topics = sum(1 for v in topic_progress.values() if v["correct"] >= 8)
-    island_stars = compute_island_stars(stats.get("inventory", []))
+    theme_key = stats.get("theme", "nook")
+    world_stars = compute_world_stars(theme_key, stats.get("inventory", []))
+    t_meta = get_theme_meta(theme_key)
 
     defs = [
         {
             "icon": "⛺",
             "unlocked": total_correct >= 1,
             "FR": "Premier Campement",
-            "DE": "Erstes Zelt",
+            "DE": "Erster Schritt",
             "desc_FR": "1 bonne réponse",
             "desc_DE": "1 richtige Antwort",
         },
@@ -309,8 +143,8 @@ def get_badges(stats: dict, topic_progress: dict, lang: str = "FR") -> list[dict
         {
             "icon": "💥",
             "unlocked": stats.get("best_combo", 0) >= 5,
-            "FR": "Concert de Kéké",
-            "DE": "K.K.-Konzert (x5)",
+            "FR": "Super Combo x5",
+            "DE": "Super-Kombo x5",
             "desc_FR": "5 bonnes réponses d'affilée",
             "desc_DE": "5 Richtige in Folge",
         },
@@ -339,20 +173,20 @@ def get_badges(stats: dict, topic_progress: dict, lang: str = "FR") -> list[dict
             "desc_DE": "≥ 5 Punkte im Blitz-Modus",
         },
         {
-            "icon": "🏝️",
-            "unlocked": island_stars >= 3,
-            "FR": "Île 3 Étoiles",
-            "DE": "3-Sterne-Insel",
-            "desc_FR": "Acheter 3 décors Nook",
-            "desc_DE": "3 Insel-Items kaufen",
+            "icon": t_meta["icon"],
+            "unlocked": world_stars >= 3,
+            "FR": "Base 3 Étoiles",
+            "DE": "3-Sterne-Basis",
+            "desc_FR": "Débloquer 3 objets du thème",
+            "desc_DE": "3 Themen-Items freischalten",
         },
         {
-            "icon": "🔔",
+            "icon": t_meta["currency_icon"],
             "unlocked": stats.get("coins", 0) >= 50,
-            "FR": "Plein de Clochettes",
-            "DE": "Sterni-Sammler",
-            "desc_FR": "Avoir 50 Clochettes en poche",
-            "desc_DE": "50 Sternis besitzen",
+            "FR": f"50 {t_meta['currency_FR']}",
+            "DE": f"50 {t_meta['currency_DE']}",
+            "desc_FR": f"Avoir 50 {t_meta['currency_FR']}",
+            "desc_DE": f"50 {t_meta['currency_DE']} besitzen",
         },
     ]
 
@@ -458,124 +292,119 @@ def generate_mcq_choices(answer_str: str) -> list[str]:
     return choices
 
 
-def inject_custom_css():
+def inject_custom_css(theme_key: str = "nook"):
+    t = get_theme_meta(theme_key)
     st.markdown(
-        """
+        f"""
         <style>
-        #MainMenu {visibility: hidden;}
-        footer {visibility: hidden;}
+        #MainMenu {{visibility: hidden;}}
+        footer {{visibility: hidden;}}
 
-        /* 动森风整体浅奶油底 + 柔和木纹绿点缀 */
-        .stApp {
-            background-color: #FCF8EC;
-        }
-        section[data-testid="stSidebar"] {
-            background-color: #F2EAD3;
-            border-right: 2px solid #DFD3B4;
-        }
+        .stApp {{
+            background-color: {t['app_bg']};
+        }}
+        section[data-testid="stSidebar"] {{
+            background-color: {t['sidebar_bg']};
+            border-right: 2px solid {t['sidebar_border']};
+        }}
 
-        /* iPad 友好大圆角 Nook 按钮 */
-        .stButton > button {
+        .stButton > button {{
             min-height: 48px;
             border-radius: 16px !important;
             font-weight: 700 !important;
             font-size: 1.02rem !important;
-            border: 2px solid rgba(45, 106, 79, 0.2) !important;
+            border: 2px solid {t['tile_border']}55 !important;
             transition: transform 0.12s ease, box-shadow 0.12s ease;
-        }
-        .stButton > button:hover {
+        }}
+        .stButton > button:hover {{
             transform: translateY(-2px);
-            box-shadow: 0 5px 14px rgba(45, 106, 79, 0.18);
-        }
+            box-shadow: 0 5px 14px rgba(15, 23, 42, 0.15);
+        }}
 
-        /* 动森 NookPhone 英雄横幅 */
-        .lfa-hero {
-            background: linear-gradient(135deg, #2D6A4F 0%, #52B788 60%, #74C69D 100%);
+        .lfa-hero {{
+            background: {t['hero_grad']};
             color: #FFFFFF;
             padding: 1.3rem 1.5rem;
             border-radius: 22px;
-            border: 3px solid #D8F3DC;
+            border: 3px solid {t['hero_border']};
             margin-bottom: 1rem;
-            box-shadow: 0 8px 22px rgba(45, 106, 79, 0.22);
-        }
-        .lfa-hero h2 {
+            box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
+        }}
+        .lfa-hero h2 {{
             margin: 0 0 0.25rem 0;
             color: #FFFFFF !important;
             font-size: 1.55rem;
-        }
-        .lfa-hero p {
+        }}
+        .lfa-hero p {{
             margin: 0;
             opacity: 0.96;
             font-size: 0.98rem;
-        }
+        }}
 
-        /* 岛屿全景卡片 (Animal Crossing Island Diorama) */
-        .lfa-island-board {
-            background: linear-gradient(180deg, #90E0EF 0%, #ADE8F4 26%, #B7E4C7 27%, #95D5B2 100%);
-            border: 3px solid #52B788;
+        .lfa-island-board {{
+            background: {t['board_grad']};
+            border: 3px solid {t['board_border']};
             border-radius: 22px;
             padding: 1rem 1.2rem;
             margin-bottom: 1rem;
-            box-shadow: 0 6px 18px rgba(45, 106, 79, 0.15);
-            color: #1B4332;
-        }
-        .lfa-island-header {
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+            color: {t['board_ink']};
+        }}
+        .lfa-island-header {{
             display: flex;
             justify-content: space-between;
             align-items: center;
-            background: rgba(255, 252, 242, 0.9);
+            background: rgba(255, 253, 247, 0.92);
+            color: #1F2937;
             padding: 0.45rem 0.9rem;
             border-radius: 999px;
             margin-bottom: 0.85rem;
             font-size: 1rem;
-            border: 2px solid #74C69D;
-        }
-        .lfa-island-grid {
+            border: 2px solid {t['tile_border']};
+        }}
+        .lfa-island-grid {{
             display: grid;
             grid-template-columns: repeat(4, 1fr);
             gap: 10px;
-        }
-        .lfa-island-tile {
+        }}
+        .lfa-island-tile {{
             border-radius: 16px;
             padding: 0.65rem 0.35rem;
             text-align: center;
             transition: transform 0.15s ease;
-        }
-        .lfa-tile-filled {
-            background: rgba(255, 253, 247, 0.88);
-            border: 2px solid #74C69D;
-            box-shadow: 0 3px 8px rgba(27, 67, 50, 0.1);
-        }
-        .lfa-tile-empty {
-            background: rgba(216, 243, 220, 0.48);
-            border: 2px dashed #74C69D;
-            opacity: 0.8;
-        }
-        .lfa-tile-emoji {
+        }}
+        .lfa-tile-filled {{
+            background: {t['tile_bg']};
+            border: 2px solid {t['tile_border']};
+            box-shadow: 0 3px 8px rgba(15, 23, 42, 0.12);
+        }}
+        .lfa-tile-empty {{
+            background: {t['tile_empty_bg']};
+            border: 2px dashed {t['tile_border']};
+            opacity: 0.85;
+        }}
+        .lfa-tile-emoji {{
             font-size: 2.1rem;
             line-height: 1.2;
-        }
-        .lfa-tile-name {
+        }}
+        .lfa-tile-name {{
             font-size: 0.78rem;
             font-weight: 700;
-            color: #1B4332;
             margin-top: 2px;
-        }
+        }}
 
-        /* 居民气泡对话 */
-        .lfa-villager-bubble {
+        .lfa-villager-bubble {{
             background: #FFFDF7;
-            border: 2px solid #F59E0B;
+            border: 2px solid {t['board_border']};
             border-radius: 18px;
             padding: 0.7rem 1rem;
             margin-bottom: 0.85rem;
-            color: #451A03;
+            color: #1F2937;
             font-weight: 600;
-            box-shadow: 0 3px 10px rgba(245, 158, 11, 0.12);
-        }
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+        }}
 
-        /* 连击胶囊 */
-        .lfa-combo-pill {
+        .lfa-combo-pill {{
             display: inline-block;
             background: linear-gradient(90deg, #F59E0B, #EA580C);
             color: white;
@@ -585,34 +414,32 @@ def inject_custom_css():
             font-size: 0.95rem;
             margin-bottom: 0.5rem;
             box-shadow: 0 3px 10px rgba(234, 88, 12, 0.28);
-        }
+        }}
 
-        /* 徽章卡片 */
-        .lfa-badge {
+        .lfa-badge {{
             border-radius: 16px;
             padding: 0.7rem 0.85rem;
             text-align: center;
-            border: 2px solid #DFD3B4;
+            border: 2px solid {t['sidebar_border']};
             background: #FFFDF7;
             color: #1F2937;
             margin-bottom: 0.5rem;
-        }
-        .lfa-badge.unlocked {
+        }}
+        .lfa-badge.unlocked {{
             background: linear-gradient(135deg, #FEF9C3, #DCFCE7);
             border-color: #EAB308;
-        }
-        .lfa-badge.locked {
+        }}
+        .lfa-badge.locked {{
             opacity: 0.52;
-        }
+        }}
 
-        /* 趣味数学积木 */
-        .lfa-pyramid-row {
+        .lfa-pyramid-row {{
             display: flex;
             justify-content: center;
             gap: 8px;
             margin: 6px 0;
-        }
-        .lfa-brick {
+        }}
+        .lfa-brick {{
             min-width: 72px;
             padding: 12px 14px;
             border-radius: 14px;
@@ -623,12 +450,12 @@ def inject_custom_css():
             font-size: 1.2rem;
             text-align: center;
             box-shadow: 0 3px 6px rgba(62, 39, 35, 0.1);
-        }
-        .lfa-brick-q {
+        }}
+        .lfa-brick-q {{
             background: linear-gradient(135deg, #FEF08A, #FDE047);
             border: 2px dashed #CA8A04;
             color: #854D0E;
-        }
+        }}
         </style>
         """,
         unsafe_allow_html=True,
