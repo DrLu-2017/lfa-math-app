@@ -1,9 +1,13 @@
 from __future__ import annotations
 from contextlib import contextmanager
+import json
 import sqlite3
 from datetime import date, datetime
 
 DB_PATH = "lfa_math.db"
+
+DEFAULT_ISLAND_GRID = ["tent", "pine", "flower", "empty", "empty", "empty", "empty", "empty"]
+DEFAULT_INVENTORY = ["tent", "pine", "flower"]
 
 
 @contextmanager
@@ -25,44 +29,121 @@ def _ensure_column(conn, table: str, column: str, col_def: str):
         conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {col_def}")
 
 
+def _table_exists(conn, table: str) -> bool:
+    row = conn.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+        (table,),
+    ).fetchone()
+    return row is not None
+
+
 def init_db():
     with get_conn() as conn:
+        # 1. 家庭表 (Families)
         conn.execute("""
-            CREATE TABLE IF NOT EXISTS user_stats (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
+            CREATE TABLE IF NOT EXISTS families (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                family_name TEXT NOT NULL DEFAULT 'Famille LFA',
+                island_name TEXT NOT NULL DEFAULT 'Île Nook-Maths',
+                parent_pin TEXT NOT NULL DEFAULT '0000',
+                created_at TEXT DEFAULT ''
+            )
+        """)
+
+        # 2. 学生表 (Students, 属于某个家庭)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS students (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                family_id INTEGER NOT NULL DEFAULT 1,
+                username TEXT NOT NULL DEFAULT 'Explorateur',
+                avatar TEXT NOT NULL DEFAULT '🦊',
                 xp INTEGER DEFAULT 0,
+                coins INTEGER DEFAULT 0,
                 streak INTEGER DEFAULT 0,
                 last_active TEXT DEFAULT '',
                 best_combo INTEGER DEFAULT 0,
                 blitz_best INTEGER DEFAULT 0,
-                username TEXT DEFAULT 'Explorateur',
-                avatar TEXT DEFAULT '🦊',
-                coins INTEGER DEFAULT 0,
-                parent_pin TEXT DEFAULT '0000',
                 daily_date TEXT DEFAULT '',
                 daily_solved INTEGER DEFAULT 0,
                 daily_fun INTEGER DEFAULT 0,
-                daily_claimed INTEGER DEFAULT 0
+                daily_claimed INTEGER DEFAULT 0,
+                island_grid TEXT DEFAULT '',
+                inventory TEXT DEFAULT '',
+                created_at TEXT DEFAULT ''
             )
         """)
-        _ensure_column(conn, "user_stats", "best_combo", "INTEGER DEFAULT 0")
-        _ensure_column(conn, "user_stats", "blitz_best", "INTEGER DEFAULT 0")
-        _ensure_column(conn, "user_stats", "username", "TEXT DEFAULT 'Explorateur'")
-        _ensure_column(conn, "user_stats", "avatar", "TEXT DEFAULT '🦊'")
-        _ensure_column(conn, "user_stats", "coins", "INTEGER DEFAULT 0")
-        _ensure_column(conn, "user_stats", "parent_pin", "TEXT DEFAULT '0000'")
-        _ensure_column(conn, "user_stats", "daily_date", "TEXT DEFAULT ''")
-        _ensure_column(conn, "user_stats", "daily_solved", "INTEGER DEFAULT 0")
-        _ensure_column(conn, "user_stats", "daily_fun", "INTEGER DEFAULT 0")
-        _ensure_column(conn, "user_stats", "daily_claimed", "INTEGER DEFAULT 0")
 
-        conn.execute(
-            "INSERT OR IGNORE INTO user_stats (id, xp, streak, last_active) VALUES (1, 0, 0, '')"
-        )
+        # 迁移旧版单用户 user_stats -> families + students
+        fam_count = conn.execute("SELECT COUNT(*) FROM families").fetchone()[0]
+        if fam_count == 0:
+            legacy_pin = "0000"
+            legacy_row = None
+            if _table_exists(conn, "user_stats"):
+                cols = [r[1] for r in conn.execute("PRAGMA table_info(user_stats)").fetchall()]
+                if "parent_pin" in cols:
+                    r_pin = conn.execute("SELECT parent_pin FROM user_stats WHERE id = 1").fetchone()
+                    if r_pin and r_pin[0]:
+                        legacy_pin = r_pin[0]
+                legacy_row = conn.execute("SELECT * FROM user_stats WHERE id = 1").fetchone()
+                legacy_cols = cols
 
+            now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+            conn.execute(
+                "INSERT INTO families (id, family_name, island_name, parent_pin, created_at) VALUES (1, 'Famille LFA', 'Île Nook-Maths', ?, ?)",
+                (legacy_pin, now_str),
+            )
+
+            if legacy_row:
+                data = dict(zip(legacy_cols, legacy_row))
+                conn.execute(
+                    """
+                    INSERT INTO students (
+                        id, family_id, username, avatar, xp, coins, streak, last_active,
+                        best_combo, blitz_best, daily_date, daily_solved, daily_fun, daily_claimed,
+                        island_grid, inventory, created_at
+                    ) VALUES (1, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        data.get("username") or "Explorateur",
+                        data.get("avatar") or "🦊",
+                        data.get("xp") or 0,
+                        data.get("coins") or 0,
+                        data.get("streak") or 0,
+                        data.get("last_active") or "",
+                        data.get("best_combo") or 0,
+                        data.get("blitz_best") or 0,
+                        data.get("daily_date") or "",
+                        data.get("daily_solved") or 0,
+                        data.get("daily_fun") or 0,
+                        data.get("daily_claimed") or 0,
+                        json.dumps(DEFAULT_ISLAND_GRID),
+                        json.dumps(DEFAULT_INVENTORY),
+                        now_str,
+                    ),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO students (
+                        id, family_id, username, avatar, island_grid, inventory, created_at
+                    ) VALUES (1, 1, 'Explorateur', '🦊', ?, ?, ?)
+                    """,
+                    (json.dumps(DEFAULT_ISLAND_GRID), json.dumps(DEFAULT_INVENTORY), now_str),
+                )
+
+        # 确保至少有一个学生
+        if conn.execute("SELECT COUNT(*) FROM students").fetchone()[0] == 0:
+            first_fam = conn.execute("SELECT id FROM families ORDER BY id LIMIT 1").fetchone()[0]
+            conn.execute(
+                "INSERT INTO students (family_id, username, avatar, island_grid, inventory, created_at) VALUES (?, 'Explorateur', '🦊', ?, ?, ?)",
+                (first_fam, json.dumps(DEFAULT_ISLAND_GRID), json.dumps(DEFAULT_INVENTORY), datetime.now().strftime("%Y-%m-%d %H:%M")),
+            )
+
+        # 3. 错题本 (带 student_id)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS mistakes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_id INTEGER NOT NULL DEFAULT 1,
                 topic TEXT,
                 lang TEXT,
                 prompt TEXT,
@@ -74,18 +155,44 @@ def init_db():
                 created_at TEXT
             )
         """)
+        _ensure_column(conn, "mistakes", "student_id", "INTEGER NOT NULL DEFAULT 1")
 
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS topic_progress (
-                topic TEXT PRIMARY KEY,
-                correct_count INTEGER DEFAULT 0,
-                attempt_count INTEGER DEFAULT 0
-            )
-        """)
+        # 4. 章节进度表 (复合主键 student_id, topic)
+        if not _table_exists(conn, "topic_progress"):
+            conn.execute("""
+                CREATE TABLE topic_progress (
+                    student_id INTEGER NOT NULL DEFAULT 1,
+                    topic TEXT NOT NULL,
+                    correct_count INTEGER DEFAULT 0,
+                    attempt_count INTEGER DEFAULT 0,
+                    PRIMARY KEY (student_id, topic)
+                )
+            """)
+        else:
+            tp_cols = [r[1] for r in conn.execute("PRAGMA table_info(topic_progress)").fetchall()]
+            if "student_id" not in tp_cols:
+                conn.execute("ALTER TABLE topic_progress RENAME TO topic_progress_old")
+                conn.execute("""
+                    CREATE TABLE topic_progress (
+                        student_id INTEGER NOT NULL DEFAULT 1,
+                        topic TEXT NOT NULL,
+                        correct_count INTEGER DEFAULT 0,
+                        attempt_count INTEGER DEFAULT 0,
+                        PRIMARY KEY (student_id, topic)
+                    )
+                """)
+                conn.execute("""
+                    INSERT INTO topic_progress (student_id, topic, correct_count, attempt_count)
+                    SELECT 1, topic, correct_count, attempt_count FROM topic_progress_old
+                """)
+                conn.execute("DROP TABLE topic_progress_old")
 
+        # 5. 求助系统 (带 student_id, family_id)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS help_requests (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                family_id INTEGER NOT NULL DEFAULT 1,
+                student_id INTEGER NOT NULL DEFAULT 1,
                 topic TEXT,
                 lang TEXT,
                 prompt TEXT,
@@ -99,10 +206,15 @@ def init_db():
                 created_at TEXT
             )
         """)
+        _ensure_column(conn, "help_requests", "family_id", "INTEGER NOT NULL DEFAULT 1")
+        _ensure_column(conn, "help_requests", "student_id", "INTEGER NOT NULL DEFAULT 1")
 
+        # 6. 家长布置任务 (family_id, student_id: 0 表示全家庭所有孩子均可完成)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS parent_missions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                family_id INTEGER NOT NULL DEFAULT 1,
+                student_id INTEGER NOT NULL DEFAULT 0,
                 title TEXT,
                 topic TEXT DEFAULT 'all',
                 target_count INTEGER DEFAULT 5,
@@ -114,55 +226,174 @@ def init_db():
                 created_at TEXT
             )
         """)
+        _ensure_column(conn, "parent_missions", "family_id", "INTEGER NOT NULL DEFAULT 1")
+        _ensure_column(conn, "parent_missions", "student_id", "INTEGER NOT NULL DEFAULT 0")
 
 
-def _refresh_daily_if_needed(conn):
-    today = date.today().isoformat()
-    d_date = conn.execute("SELECT daily_date FROM user_stats WHERE id = 1").fetchone()[0] or ""
-    if d_date != today:
+# ==========================================
+# 家庭与多学生管理 (Family & Profiles)
+# ==========================================
+def get_families() -> list[dict]:
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute("SELECT * FROM families ORDER BY id").fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_family(family_id: int = 1) -> dict:
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute("SELECT * FROM families WHERE id = ?", (family_id,)).fetchone()
+        if not row:
+            row = conn.execute("SELECT * FROM families ORDER BY id LIMIT 1").fetchone()
+    return dict(row)
+
+
+def create_family(family_name: str, island_name: str, parent_pin: str, first_child_name: str, first_child_avatar: str = "🦊") -> tuple[int, int]:
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    with get_conn() as conn:
+        cur = conn.execute(
+            "INSERT INTO families (family_name, island_name, parent_pin, created_at) VALUES (?, ?, ?, ?)",
+            (
+                family_name.strip()[:30] or "Ma Famille",
+                island_name.strip()[:30] or "Île Étoile",
+                parent_pin.strip()[:8] or "0000",
+                now_str,
+            ),
+        )
+        fam_id = cur.lastrowid
+        cur_s = conn.execute(
+            """
+            INSERT INTO students (family_id, username, avatar, island_grid, inventory, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                fam_id,
+                first_child_name.strip()[:24] or "Explorateur",
+                first_child_avatar,
+                json.dumps(DEFAULT_ISLAND_GRID),
+                json.dumps(DEFAULT_INVENTORY),
+                now_str,
+            ),
+        )
+        stu_id = cur_s.lastrowid
+    return fam_id, stu_id
+
+
+def update_family(family_id: int, family_name: str, island_name: str):
+    with get_conn() as conn:
         conn.execute(
-            "UPDATE user_stats SET daily_date = ?, daily_solved = 0, daily_fun = 0, daily_claimed = 0 WHERE id = 1",
-            (today,),
+            "UPDATE families SET family_name = ?, island_name = ? WHERE id = ?",
+            (family_name.strip()[:30] or "Famille LFA", island_name.strip()[:30] or "Île Nook-Maths", family_id),
         )
 
 
-def get_stats() -> dict:
+def update_parent_pin(new_pin: str, family_id: int = 1):
+    clean_pin = new_pin.strip()[:8] or "0000"
     with get_conn() as conn:
-        _refresh_daily_if_needed(conn)
-        row = conn.execute(
+        conn.execute("UPDATE families SET parent_pin = ? WHERE id = ?", (clean_pin, family_id))
+
+
+def get_students_in_family(family_id: int = 1) -> list[dict]:
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute("SELECT * FROM students WHERE family_id = ? ORDER BY id", (family_id,)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def add_student(family_id: int, username: str, avatar: str = "🐼") -> int:
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    with get_conn() as conn:
+        cur = conn.execute(
             """
-            SELECT xp, streak, last_active, best_combo, blitz_best,
-                   username, avatar, coins, parent_pin,
-                   daily_solved, daily_fun, daily_claimed
-            FROM user_stats WHERE id = 1
-            """
-        ).fetchone()
+            INSERT INTO students (family_id, username, avatar, island_grid, inventory, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                family_id,
+                username.strip()[:24] or "Nouveau",
+                avatar,
+                json.dumps(DEFAULT_ISLAND_GRID),
+                json.dumps(DEFAULT_INVENTORY),
+                now_str,
+            ),
+        )
+        return cur.lastrowid
+
+
+def delete_student(student_id: int, family_id: int) -> bool:
+    with get_conn() as conn:
+        cnt = conn.execute("SELECT COUNT(*) FROM students WHERE family_id = ?", (family_id,)).fetchone()[0]
+        if cnt <= 1:
+            return False
+        conn.execute("DELETE FROM mistakes WHERE student_id = ?", (student_id,))
+        conn.execute("DELETE FROM topic_progress WHERE student_id = ?", (student_id,))
+        conn.execute("DELETE FROM help_requests WHERE student_id = ?", (student_id,))
+        conn.execute("DELETE FROM parent_missions WHERE student_id = ?", (student_id,))
+        conn.execute("DELETE FROM students WHERE id = ? AND family_id = ?", (student_id, family_id))
+    return True
+
+
+def _refresh_daily_if_needed(conn, student_id: int):
+    today = date.today().isoformat()
+    row = conn.execute("SELECT daily_date FROM students WHERE id = ?", (student_id,)).fetchone()
+    if row and (row[0] or "") != today:
+        conn.execute(
+            "UPDATE students SET daily_date = ?, daily_solved = 0, daily_fun = 0, daily_claimed = 0 WHERE id = ?",
+            (today, student_id),
+        )
+
+
+def get_stats(student_id: int = 1) -> dict:
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        stu = conn.execute("SELECT * FROM students WHERE id = ?", (student_id,)).fetchone()
+        if not stu:
+            stu = conn.execute("SELECT * FROM students ORDER BY id LIMIT 1").fetchone()
+            student_id = stu["id"]
+        _refresh_daily_if_needed(conn, student_id)
+        stu = conn.execute("SELECT * FROM students WHERE id = ?", (student_id,)).fetchone()
+        fam = conn.execute("SELECT * FROM families WHERE id = ?", (stu["family_id"],)).fetchone()
+
         pending_mistakes = conn.execute(
-            "SELECT COUNT(*) FROM mistakes WHERE resolved = 0"
+            "SELECT COUNT(*) FROM mistakes WHERE student_id = ? AND resolved = 0",
+            (student_id,),
         ).fetchone()[0]
         open_sos = conn.execute(
-            "SELECT COUNT(*) FROM help_requests WHERE status = 'open'"
+            "SELECT COUNT(*) FROM help_requests WHERE family_id = ? AND status = 'open'",
+            (stu["family_id"],),
         ).fetchone()[0]
         unread_sos_replies = conn.execute(
-            "SELECT COUNT(*) FROM help_requests WHERE status = 'resolved' AND student_seen = 0"
+            "SELECT COUNT(*) FROM help_requests WHERE student_id = ? AND status = 'resolved' AND student_seen = 0",
+            (student_id,),
         ).fetchone()[0]
         active_missions = conn.execute(
-            "SELECT COUNT(*) FROM parent_missions WHERE claimed = 0"
+            "SELECT COUNT(*) FROM parent_missions WHERE family_id = ? AND (student_id = 0 OR student_id = ?) AND claimed = 0",
+            (stu["family_id"], student_id),
         ).fetchone()[0]
 
+    grid = json.loads(stu["island_grid"]) if stu["island_grid"] else list(DEFAULT_ISLAND_GRID)
+    inv = json.loads(stu["inventory"]) if stu["inventory"] else list(DEFAULT_INVENTORY)
+
     return {
-        "xp": row[0] or 0,
-        "streak": row[1] or 0,
-        "last_active": row[2] or "",
-        "best_combo": row[3] or 0,
-        "blitz_best": row[4] or 0,
-        "username": row[5] or "Explorateur",
-        "avatar": row[6] or "🦊",
-        "coins": row[7] or 0,
-        "parent_pin": row[8] or "0000",
-        "daily_solved": row[9] or 0,
-        "daily_fun": row[10] or 0,
-        "daily_claimed": bool(row[11]),
+        "student_id": stu["id"],
+        "family_id": stu["family_id"],
+        "family_name": fam["family_name"] if fam else "Famille LFA",
+        "island_name": fam["island_name"] if fam else "Île Nook-Maths",
+        "parent_pin": fam["parent_pin"] if fam else "0000",
+        "username": stu["username"],
+        "avatar": stu["avatar"],
+        "xp": stu["xp"] or 0,
+        "coins": stu["coins"] or 0,
+        "streak": stu["streak"] or 0,
+        "last_active": stu["last_active"] or "",
+        "best_combo": stu["best_combo"] or 0,
+        "blitz_best": stu["blitz_best"] or 0,
+        "daily_solved": stu["daily_solved"] or 0,
+        "daily_fun": stu["daily_fun"] or 0,
+        "daily_claimed": bool(stu["daily_claimed"]),
+        "island_grid": grid,
+        "inventory": inv,
         "pending_mistakes": pending_mistakes,
         "open_sos": open_sos,
         "unread_sos_replies": unread_sos_replies,
@@ -170,28 +401,28 @@ def get_stats() -> dict:
     }
 
 
-def update_profile(username: str, avatar: str):
+def update_profile(username: str, avatar: str, student_id: int = 1):
     clean_name = username.strip()[:24] or "Explorateur"
     with get_conn() as conn:
         conn.execute(
-            "UPDATE user_stats SET username = ?, avatar = ? WHERE id = 1",
-            (clean_name, avatar),
+            "UPDATE students SET username = ?, avatar = ? WHERE id = ?",
+            (clean_name, avatar, student_id),
         )
 
 
-def update_parent_pin(new_pin: str):
-    clean_pin = new_pin.strip()[:8] or "0000"
-    with get_conn() as conn:
-        conn.execute("UPDATE user_stats SET parent_pin = ? WHERE id = 1", (clean_pin,))
-
-
-def add_xp(points: int, coins: int = 0):
+def add_xp(points: int, coins: int = 0, student_id: int = 1):
     today = date.today().isoformat()
     with get_conn() as conn:
-        _refresh_daily_if_needed(conn)
-        xp, streak, last_active, cur_coins = conn.execute(
-            "SELECT xp, streak, last_active, coins FROM user_stats WHERE id = 1"
+        _refresh_daily_if_needed(conn, student_id)
+        row = conn.execute(
+            "SELECT xp, streak, last_active, coins FROM students WHERE id = ?",
+            (student_id,),
         ).fetchone()
+        if not row:
+            return
+        xp, streak, last_active, cur_coins = row
+        xp = xp or 0
+        streak = streak or 0
         cur_coins = cur_coins or 0
 
         if last_active != today:
@@ -201,105 +432,117 @@ def add_xp(points: int, coins: int = 0):
             else:
                 streak = 1
 
-        # 默认每获得 10 XP 自动附赠至少 1 枚金币
         auto_coins = coins if coins > 0 else max(1, points // 10) if points > 0 else 0
         conn.execute(
-            "UPDATE user_stats SET xp = ?, streak = ?, last_active = ?, coins = ? WHERE id = 1",
-            (xp + points, streak, today, cur_coins + auto_coins),
+            "UPDATE students SET xp = ?, streak = ?, last_active = ?, coins = ? WHERE id = ?",
+            (xp + points, streak, today, cur_coins + auto_coins, student_id),
         )
 
 
-def record_fun_math_solved():
+def record_fun_math_solved(student_id: int = 1):
     with get_conn() as conn:
-        _refresh_daily_if_needed(conn)
-        conn.execute("UPDATE user_stats SET daily_fun = daily_fun + 1 WHERE id = 1")
+        _refresh_daily_if_needed(conn, student_id)
+        conn.execute("UPDATE students SET daily_fun = daily_fun + 1 WHERE id = ?", (student_id,))
 
 
-def claim_daily_chest() -> bool:
+def claim_daily_chest(student_id: int = 1) -> bool:
     with get_conn() as conn:
-        _refresh_daily_if_needed(conn)
+        _refresh_daily_if_needed(conn, student_id)
         solved, fun_c, claimed = conn.execute(
-            "SELECT daily_solved, daily_fun, daily_claimed FROM user_stats WHERE id = 1"
+            "SELECT daily_solved, daily_fun, daily_claimed FROM students WHERE id = ?",
+            (student_id,),
         ).fetchone()
         if not claimed and (solved >= 5 and fun_c >= 1):
             conn.execute(
-                "UPDATE user_stats SET daily_claimed = 1, xp = xp + 35, coins = coins + 15 WHERE id = 1"
+                "UPDATE students SET daily_claimed = 1, xp = xp + 35, coins = coins + 20 WHERE id = ?",
+                (student_id,),
             )
             return True
     return False
 
 
-def update_best_combo(combo: int):
+def update_best_combo(combo: int, student_id: int = 1):
     with get_conn() as conn:
-        current = conn.execute("SELECT best_combo FROM user_stats WHERE id = 1").fetchone()[0] or 0
+        current = conn.execute("SELECT best_combo FROM students WHERE id = ?", (student_id,)).fetchone()[0] or 0
         if combo > current:
-            conn.execute("UPDATE user_stats SET best_combo = ? WHERE id = 1", (combo,))
+            conn.execute("UPDATE students SET best_combo = ? WHERE id = ?", (combo, student_id))
 
 
-def update_blitz_best(score: int) -> bool:
+def update_blitz_best(score: int, student_id: int = 1) -> bool:
     with get_conn() as conn:
-        current = conn.execute("SELECT blitz_best FROM user_stats WHERE id = 1").fetchone()[0] or 0
+        current = conn.execute("SELECT blitz_best FROM students WHERE id = ?", (student_id,)).fetchone()[0] or 0
         if score > current:
-            conn.execute("UPDATE user_stats SET blitz_best = ? WHERE id = 1", (score,))
+            conn.execute("UPDATE students SET blitz_best = ? WHERE id = ?", (score, student_id))
             return True
     return False
 
 
-def record_topic_attempt(topic: str, is_correct: bool):
+def record_topic_attempt(topic: str, is_correct: bool, student_id: int = 1):
     with get_conn() as conn:
-        _refresh_daily_if_needed(conn)
+        _refresh_daily_if_needed(conn, student_id)
+        fam_row = conn.execute("SELECT family_id FROM students WHERE id = ?", (student_id,)).fetchone()
+        family_id = fam_row[0] if fam_row else 1
+
         conn.execute(
-            "INSERT OR IGNORE INTO topic_progress (topic, correct_count, attempt_count) VALUES (?, 0, 0)",
-            (topic,),
+            "INSERT OR IGNORE INTO topic_progress (student_id, topic, correct_count, attempt_count) VALUES (?, ?, 0, 0)",
+            (student_id, topic),
         )
         conn.execute(
             """
             UPDATE topic_progress
             SET attempt_count = attempt_count + 1,
                 correct_count = correct_count + ?
-            WHERE topic = ?
+            WHERE student_id = ? AND topic = ?
             """,
-            (1 if is_correct else 0, topic),
+            (1 if is_correct else 0, student_id, topic),
         )
         if is_correct:
-            conn.execute("UPDATE user_stats SET daily_solved = daily_solved + 1 WHERE id = 1")
-            # 同步推进家长布置的相关任务
+            conn.execute("UPDATE students SET daily_solved = daily_solved + 1 WHERE id = ?", (student_id,))
             conn.execute(
                 """
                 UPDATE parent_missions
                 SET current_count = MIN(target_count, current_count + 1),
                     completed = CASE WHEN current_count + 1 >= target_count THEN 1 ELSE completed END
-                WHERE completed = 0 AND (topic = 'all' OR topic = ?)
+                WHERE family_id = ?
+                  AND (student_id = 0 OR student_id = ?)
+                  AND completed = 0
+                  AND (topic = 'all' OR topic = ?)
                 """,
-                (topic,),
+                (family_id, student_id, topic),
             )
 
 
-def get_topic_progress() -> dict:
+def get_topic_progress(student_id: int = 1) -> dict:
     with get_conn() as conn:
-        rows = conn.execute("SELECT topic, correct_count, attempt_count FROM topic_progress").fetchall()
+        rows = conn.execute(
+            "SELECT topic, correct_count, attempt_count FROM topic_progress WHERE student_id = ?",
+            (student_id,),
+        ).fetchall()
     return {
         row[0]: {"correct": row[1], "attempts": row[2]}
         for row in rows
     }
 
 
-def log_mistake(topic, lang, prompt, latex_expr, correct_answer, user_answer, explanation):
+def log_mistake(topic, lang, prompt, latex_expr, correct_answer, user_answer, explanation, student_id: int = 1):
     with get_conn() as conn:
         conn.execute(
             """
-            INSERT INTO mistakes (topic, lang, prompt, latex_expr, correct_answer, user_answer, explanation, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO mistakes (student_id, topic, lang, prompt, latex_expr, correct_answer, user_answer, explanation, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (topic, lang, prompt, latex_expr, str(correct_answer), str(user_answer), explanation,
+            (student_id, topic, lang, prompt, latex_expr, str(correct_answer), str(user_answer), explanation,
              datetime.now().strftime("%Y-%m-%d %H:%M")),
         )
 
 
-def get_unresolved_mistakes():
+def get_unresolved_mistakes(student_id: int = 1):
     with get_conn() as conn:
         conn.row_factory = sqlite3.Row
-        rows = conn.execute("SELECT * FROM mistakes WHERE resolved = 0 ORDER BY id DESC").fetchall()
+        rows = conn.execute(
+            "SELECT * FROM mistakes WHERE student_id = ? AND resolved = 0 ORDER BY id DESC",
+            (student_id,),
+        ).fetchall()
     return [dict(r) for r in rows]
 
 
@@ -309,79 +552,157 @@ def mark_mistake_resolved(mistake_id: int):
 
 
 # ==========================================
+# 动森风格数学小岛 & Nook 商店 (Island & Shop)
+# ==========================================
+def buy_island_item(student_id: int, item_id: str, price: int) -> tuple[bool, str]:
+    with get_conn() as conn:
+        row = conn.execute("SELECT coins, inventory, island_grid FROM students WHERE id = ?", (student_id,)).fetchone()
+        if not row:
+            return False, "not_found"
+        coins = row[0] or 0
+        inv = json.loads(row[1]) if row[1] else list(DEFAULT_INVENTORY)
+        grid = json.loads(row[2]) if row[2] else list(DEFAULT_ISLAND_GRID)
+
+        if item_id in inv:
+            return False, "already_owned"
+        if coins < price:
+            return False, "not_enough_coins"
+
+        inv.append(item_id)
+        # 如果小岛有空地，自动帮忙摆上去！
+        if "empty" in grid:
+            idx = grid.index("empty")
+            grid[idx] = item_id
+
+        conn.execute(
+            "UPDATE students SET coins = ?, inventory = ?, island_grid = ? WHERE id = ?",
+            (coins - price, json.dumps(inv), json.dumps(grid), student_id),
+        )
+    return True, "ok"
+
+
+def set_island_slot(student_id: int, slot_idx: int, item_id: str):
+    with get_conn() as conn:
+        row = conn.execute("SELECT island_grid FROM students WHERE id = ?", (student_id,)).fetchone()
+        grid = json.loads(row[0]) if row and row[0] else list(DEFAULT_ISLAND_GRID)
+        if 0 <= slot_idx < len(grid):
+            grid[slot_idx] = item_id
+            conn.execute("UPDATE students SET island_grid = ? WHERE id = ?", (json.dumps(grid), student_id))
+
+
+# ==========================================
 # 求助系统 (SOS Parent)
 # ==========================================
-def create_help_request(topic: str, lang: str, prompt: str, latex_expr: str, correct_answer: str, explanation: str, student_note: str):
+def create_help_request(topic: str, lang: str, prompt: str, latex_expr: str, correct_answer: str, explanation: str, student_note: str, student_id: int = 1):
     with get_conn() as conn:
+        fam_row = conn.execute("SELECT family_id FROM students WHERE id = ?", (student_id,)).fetchone()
+        family_id = fam_row[0] if fam_row else 1
         conn.execute(
             """
-            INSERT INTO help_requests (topic, lang, prompt, latex_expr, correct_answer, explanation, student_note, status, student_seen, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'open', 1, ?)
+            INSERT INTO help_requests (family_id, student_id, topic, lang, prompt, latex_expr, correct_answer, explanation, student_note, status, student_seen, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', 1, ?)
             """,
-            (topic, lang, prompt, latex_expr, str(correct_answer), explanation, student_note.strip(),
+            (family_id, student_id, topic, lang, prompt, latex_expr, str(correct_answer), explanation, student_note.strip(),
              datetime.now().strftime("%Y-%m-%d %H:%M")),
         )
 
 
-def get_help_requests(status: str = None) -> list[dict]:
+def get_help_requests(status: str = None, family_id: int = None, student_id: int = None) -> list[dict]:
     with get_conn() as conn:
         conn.row_factory = sqlite3.Row
+        clauses = []
+        params = []
         if status:
-            rows = conn.execute("SELECT * FROM help_requests WHERE status = ? ORDER BY id DESC", (status,)).fetchall()
-        else:
-            rows = conn.execute("SELECT * FROM help_requests ORDER BY id DESC LIMIT 30").fetchall()
+            clauses.append("h.status = ?")
+            params.append(status)
+        if family_id is not None:
+            clauses.append("h.family_id = ?")
+            params.append(family_id)
+        if student_id is not None:
+            clauses.append("h.student_id = ?")
+            params.append(student_id)
+
+        where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+        sql = f"""
+            SELECT h.*, s.username AS student_name, s.avatar AS student_avatar
+            FROM help_requests h
+            LEFT JOIN students s ON h.student_id = s.id
+            {where_sql}
+            ORDER BY h.id DESC LIMIT 30
+        """
+        rows = conn.execute(sql, tuple(params)).fetchall()
     return [dict(r) for r in rows]
 
 
 def resolve_help_request(req_id: int, parent_reply: str, bonus_xp: int = 15):
     with get_conn() as conn:
+        row = conn.execute("SELECT student_id FROM help_requests WHERE id = ?", (req_id,)).fetchone()
+        stu_id = row[0] if row else 1
         conn.execute(
             "UPDATE help_requests SET status = 'resolved', parent_reply = ?, student_seen = 0 WHERE id = ?",
             (parent_reply.strip(), req_id),
         )
     if bonus_xp > 0:
-        add_xp(bonus_xp, coins=5)
+        add_xp(bonus_xp, coins=8, student_id=stu_id)
 
 
-def mark_sos_replies_seen():
+def mark_sos_replies_seen(student_id: int = 1):
     with get_conn() as conn:
-        conn.execute("UPDATE help_requests SET student_seen = 1 WHERE status = 'resolved'")
+        conn.execute("UPDATE help_requests SET student_seen = 1 WHERE student_id = ? AND status = 'resolved'", (student_id,))
 
 
 # ==========================================
 # 家长布置任务系统 (Missions Parentales)
 # ==========================================
-def create_parent_mission(title: str, topic: str, target_count: int, reward_xp: int, reward_note: str):
+def create_parent_mission(title: str, topic: str, target_count: int, reward_xp: int, reward_note: str, family_id: int = 1, student_id: int = 0):
     with get_conn() as conn:
         conn.execute(
             """
-            INSERT INTO parent_missions (title, topic, target_count, current_count, reward_xp, reward_note, completed, claimed, created_at)
-            VALUES (?, ?, ?, 0, ?, ?, 0, 0, ?)
+            INSERT INTO parent_missions (family_id, student_id, title, topic, target_count, current_count, reward_xp, reward_note, completed, claimed, created_at)
+            VALUES (?, ?, ?, ?, ?, 0, ?, ?, 0, 0, ?)
             """,
-            (title.strip(), topic, max(1, target_count), max(10, reward_xp), reward_note.strip(),
+            (family_id, student_id, title.strip(), topic, max(1, target_count), max(10, reward_xp), reward_note.strip(),
              datetime.now().strftime("%Y-%m-%d %H:%M")),
         )
 
 
-def get_parent_missions(include_claimed: bool = False) -> list[dict]:
+def get_parent_missions(include_claimed: bool = False, family_id: int = 1, student_id: int = None) -> list[dict]:
     with get_conn() as conn:
         conn.row_factory = sqlite3.Row
-        if include_claimed:
-            rows = conn.execute("SELECT * FROM parent_missions ORDER BY id DESC LIMIT 20").fetchall()
-        else:
-            rows = conn.execute("SELECT * FROM parent_missions WHERE claimed = 0 ORDER BY id DESC").fetchall()
+        clauses = ["m.family_id = ?"]
+        params = [family_id]
+        if not include_claimed:
+            clauses.append("m.claimed = 0")
+        if student_id is not None:
+            clauses.append("(m.student_id = 0 OR m.student_id = ?)")
+            params.append(student_id)
+        where_sql = "WHERE " + " AND ".join(clauses)
+        rows = conn.execute(
+            f"""
+            SELECT m.*, s.username AS target_name, s.avatar AS target_avatar
+            FROM parent_missions m
+            LEFT JOIN students s ON m.student_id = s.id
+            {where_sql}
+            ORDER BY m.id DESC LIMIT 25
+            """,
+            tuple(params),
+        ).fetchall()
     return [dict(r) for r in rows]
 
 
-def claim_parent_mission(mission_id: int) -> dict | None:
+def claim_parent_mission(mission_id: int, student_id: int = 1) -> dict | None:
     with get_conn() as conn:
         conn.row_factory = sqlite3.Row
-        row = conn.execute("SELECT * FROM parent_missions WHERE id = ? AND completed = 1 AND claimed = 0", (mission_id,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM parent_missions WHERE id = ? AND completed = 1 AND claimed = 0",
+            (mission_id,),
+        ).fetchone()
         if not row:
             return None
         conn.execute("UPDATE parent_missions SET claimed = 1 WHERE id = ?", (mission_id,))
         m = dict(row)
-    add_xp(m["reward_xp"], coins=10)
+    target_sid = m["student_id"] if m["student_id"] > 0 else student_id
+    add_xp(m["reward_xp"], coins=15, student_id=target_sid)
     return m
 
 

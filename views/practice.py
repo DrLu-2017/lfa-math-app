@@ -10,6 +10,7 @@ from db import (
 )
 from gamification import TOPIC_ICONS, topic_stars, topic_mastery, generate_mcq_choices, get_progressive_hints
 
+sid = st.session_state.get("active_student_id", 1)
 lang = st.session_state.lang
 is_fr = lang == "FR"
 
@@ -21,8 +22,8 @@ if "selected_topic" not in st.session_state or st.session_state.selected_topic n
 if "combo" not in st.session_state:
     st.session_state.combo = 0
 
-# 1. 按 iParcours 2025 四大色系领域筛选关卡卡片（含青铜->大师段位）
-progress_map = get_topic_progress()
+# 1. 按 iParcours 2025 四大色系领域筛选关卡卡片
+progress_map = get_topic_progress(sid)
 
 with st.expander("🗺️ " + ("Arbre des chapitres iParcours 6e (Bronze → Maître)" if is_fr else "Kapitel-Baum iParcours 6e (Bronze → Meister)"), expanded=True):
     dom_options = ["all"] + list(DOMAINS.keys())
@@ -90,8 +91,7 @@ with top_col2:
             unsafe_allow_html=True,
         )
 
-# 切换章节或语言时刷新题目
-q_state_key = f"current_q_{topic_key}_{lang}"
+q_state_key = f"current_q_{sid}_{topic_key}_{lang}"
 if q_state_key not in st.session_state:
     st.session_state[q_state_key] = generate_question(topic_key, lang)
     st.session_state[f"choices_{q_state_key}"] = generate_mcq_choices(st.session_state[q_state_key]["answer"])
@@ -115,26 +115,27 @@ def _handle_submission(user_ans: str):
         return
 
     st.session_state.practice_answered = True
-    record_topic_attempt(q["topic"], ok)
+    record_topic_attempt(q["topic"], ok, student_id=sid)
 
     if ok:
         st.session_state.combo += 1
-        update_best_combo(st.session_state.combo)
+        update_best_combo(st.session_state.combo, student_id=sid)
         bonus = min(15, (st.session_state.combo - 1) * 3) if st.session_state.combo >= 2 else 0
         earned = 10 + bonus
-        add_xp(earned, coins=2 if bonus == 0 else 3)
+        bell_earned = 3 if bonus == 0 else 5
+        add_xp(earned, coins=bell_earned, student_id=sid)
         if st.session_state.combo in (3, 5, 10):
             st.balloons()
         combo_txt = f" (🔥 Combo x{st.session_state.combo}, +{bonus} bonus)" if bonus else ""
         st.session_state.practice_feedback = (
             "success",
-            (f"🎉 Bravo ! +{earned} XP{combo_txt}\n\n{q['explanation']}"
+            (f"🎉 Bravo ! +{earned} XP & +{bell_earned} 🔔{combo_txt}\n\n{q['explanation']}"
              if is_fr
-             else f"🎉 Super! +{earned} XP{combo_txt}\n\n{q['explanation']}"),
+             else f"🎉 Super! +{earned} XP & +{bell_earned} 🔔{combo_txt}\n\n{q['explanation']}"),
         )
     else:
         st.session_state.combo = 0
-        log_mistake(q["topic"], q["lang"], q["prompt"], q["latex"], q["answer"], user_ans, q["explanation"])
+        log_mistake(q["topic"], q["lang"], q["prompt"], q["latex"], q["answer"], user_ans, q["explanation"], student_id=sid)
         st.session_state.practice_feedback = (
             "error",
             (f"❌ Pas tout à fait (ajouté au carnet d'erreurs).\n\n{q['explanation']}"
@@ -151,7 +152,6 @@ with st.container(border=True):
     st.markdown(f"#### {q['prompt']}")
     st.latex(q["latex"])
 
-    # 两级锦囊系统 + 双语词卡 + 向家长求助
     hint1, hint2 = get_progressive_hints(q, FICHES_METHODES[topic_key][lang], lang)
     h_col1, h_col2, h_col3 = st.columns(3)
     with h_col1:
@@ -198,6 +198,7 @@ with st.container(border=True):
                     correct_answer=q["answer"],
                     explanation=q["explanation"],
                     student_note=reason,
+                    student_id=sid,
                 )
                 st.toast("📨 " + ("SOS envoyé ! Tes parents le verront dans l'Espace Parent." if is_fr else "SOS gesendet!"))
 

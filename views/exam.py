@@ -4,6 +4,7 @@ import streamlit as st
 from curriculum import TOPICS, generate_question, check_answer
 from db import add_xp, log_mistake, record_topic_attempt
 
+sid = st.session_state.get("active_student_id", 1)
 lang = st.session_state.lang
 is_fr = lang == "FR"
 
@@ -104,17 +105,17 @@ else:
             results = []
             for q, user_ans in zip(qs, answers):
                 ok, _ = check_answer(user_ans, q["answer"])
-                record_topic_attempt(q["topic"], ok)
+                record_topic_attempt(q["topic"], ok, student_id=sid)
                 if ok:
                     score += 1
                 else:
-                    log_mistake(q["topic"], q["lang"], q["prompt"], q["latex"], q["answer"], user_ans or "(vide)", q["explanation"])
+                    log_mistake(q["topic"], q["lang"], q["prompt"], q["latex"], q["answer"], user_ans or "(vide)", q["explanation"], student_id=sid)
                 results.append((q, user_ans, ok))
 
             total_time = int(time.time() - st.session_state.exam_start)
             xp_earned = score * 12 * coeff
             if xp_earned > 0:
-                add_xp(xp_earned)
+                add_xp(xp_earned, coins=score * 4, student_id=sid)
             note_20 = round((score / len(qs)) * 20, 1)
             st.session_state.exam_results = {
                 "score": score,

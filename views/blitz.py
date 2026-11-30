@@ -5,9 +5,10 @@ from curriculum import TOPICS, generate_question, check_answer
 from db import add_xp, get_stats, update_blitz_best, record_topic_attempt
 from gamification import generate_mcq_choices, TOPIC_ICONS
 
+sid = st.session_state.get("active_student_id", 1)
 lang = st.session_state.lang
 is_fr = lang == "FR"
-stats = get_stats()
+stats = get_stats(sid)
 
 st.header("⚡ " + ("Défi Blitz 60s" if is_fr else "Blitz-Duell 60s"))
 st.caption(
@@ -37,8 +38,17 @@ def _next_blitz_q():
     st.session_state.blitz_choices = generate_mcq_choices(q["answer"])
 
 
+def _finish_blitz():
+    st.session_state.blitz_active = False
+    st.session_state.blitz_finished = True
+    xp_earned = st.session_state.blitz_score * 8
+    if xp_earned > 0:
+        add_xp(xp_earned, coins=max(2, st.session_state.blitz_score * 2), student_id=sid)
+    st.session_state.blitz_is_record = update_blitz_best(st.session_state.blitz_score, student_id=sid)
+
+
 if not st.session_state.blitz_active and not st.session_state.blitz_finished:
-    st.info(f"🏅 {'Record actuel' if is_fr else 'Aktueller Rekord'} : **{stats['blitz_best']}** " + ("bonnes réponses" if is_fr else "Richtige"))
+    st.info(f"🏅 {'Record actuel' if is_fr else 'Aktueller Rekord'} ({stats['username']}) : **{stats['blitz_best']}** " + ("bonnes réponses" if is_fr else "Richtige"))
     if st.button("🚀 " + ("C'est parti ! (60s)" if is_fr else "Los geht's! (60s)"), type="primary", use_container_width=True):
         st.session_state.blitz_active = True
         st.session_state.blitz_finished = False
@@ -54,12 +64,7 @@ elif st.session_state.blitz_active:
     remaining = max(0, int(BLITZ_DURATION - elapsed))
 
     if remaining <= 0:
-        st.session_state.blitz_active = False
-        st.session_state.blitz_finished = True
-        xp_earned = st.session_state.blitz_score * 8
-        if xp_earned > 0:
-            add_xp(xp_earned)
-        st.session_state.blitz_is_record = update_blitz_best(st.session_state.blitz_score)
+        _finish_blitz()
         st.rerun()
 
     m1, m2, m3 = st.columns(3)
@@ -81,17 +86,12 @@ elif st.session_state.blitz_active:
         with col:
             if st.button(f"⚡ {choice}", key=f"blitz_opt_{st.session_state.blitz_total}_{idx}", use_container_width=True):
                 if time.time() - st.session_state.blitz_start >= BLITZ_DURATION:
-                    st.session_state.blitz_active = False
-                    st.session_state.blitz_finished = True
-                    xp_earned = st.session_state.blitz_score * 8
-                    if xp_earned > 0:
-                        add_xp(xp_earned)
-                    st.session_state.blitz_is_record = update_blitz_best(st.session_state.blitz_score)
+                    _finish_blitz()
                     st.rerun()
 
                 ok, _ = check_answer(choice, q["answer"])
                 st.session_state.blitz_total += 1
-                record_topic_attempt(q["topic"], ok)
+                record_topic_attempt(q["topic"], ok, student_id=sid)
                 if ok:
                     st.session_state.blitz_score += 1
                     st.toast("✅ +1 !")
@@ -101,12 +101,7 @@ elif st.session_state.blitz_active:
                 st.rerun()
 
     if st.button("⏹️ " + ("Terminer maintenant" if is_fr else "Jetzt beenden")):
-        st.session_state.blitz_active = False
-        st.session_state.blitz_finished = True
-        xp_earned = st.session_state.blitz_score * 8
-        if xp_earned > 0:
-            add_xp(xp_earned)
-        st.session_state.blitz_is_record = update_blitz_best(st.session_state.blitz_score)
+        _finish_blitz()
         st.rerun()
 
 else:

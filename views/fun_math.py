@@ -5,6 +5,7 @@ from curriculum import check_answer
 from db import add_xp, record_fun_math_solved, create_help_request
 from gamification import generate_mcq_choices
 
+sid = st.session_state.get("active_student_id", 1)
 lang = st.session_state.lang
 is_fr = lang == "FR"
 
@@ -265,14 +266,14 @@ def _render_puzzle_controls(state_prefix: str, puzzle: dict, topic_tag: str, gen
                 ok, _ = check_answer(ch, puzzle["answer"])
                 st.session_state[ans_done_key] = True
                 if ok:
-                    add_xp(15, coins=4)
-                    record_fun_math_solved()
+                    add_xp(15, coins=5, student_id=sid)
+                    record_fun_math_solved(student_id=sid)
                     st.balloons()
                     st.session_state[fb_key] = (
                         "success",
-                        f"🎉 Génial ! +15 XP & +4 🪙\n\n{puzzle['explanation']}"
+                        f"🎉 Génial ! +15 XP & +5 🔔\n\n{puzzle['explanation']}"
                         if is_fr
-                        else f"🎉 Klasse! +15 XP & +4 🪙\n\n{puzzle['explanation']}",
+                        else f"🎉 Klasse! +15 XP & +5 🔔\n\n{puzzle['explanation']}",
                     )
                 else:
                     st.session_state[fb_key] = (
@@ -309,6 +310,7 @@ def _render_puzzle_controls(state_prefix: str, puzzle: dict, topic_tag: str, gen
                 correct_answer=puzzle["answer"],
                 explanation=puzzle["explanation"],
                 student_note="Défi Kangourou / Maths Fun : j'aimerais qu'on le fasse ensemble !",
+                student_id=sid,
             )
             st.toast("📨 " + ("Envoyé dans la boîte SOS des parents !" if is_fr else "An das Eltern-Postfach gesendet!"))
 
