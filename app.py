@@ -145,6 +145,7 @@ else:
     pages = [
         st.Page("views/home.py", title=f"{world_title} & Quêtes" if is_fr else f"{world_title} & Quests", icon=t_meta["icon"]),
         st.Page("views/skill_tree.py", title="Arbre des Compétences" if is_fr else "Kompetenzbaum", icon="🌳"),
+        st.Page("views/temple_percent.py", title="Temple des %" if is_fr else "Prozent-Tempel", icon="🏛️"),
         st.Page("views/boss_battle.py", title="Combat de Boss" if is_fr else "Boss-Kampf", icon="⚔️"),
         st.Page("views/island.py", title=f"{world_title} & {shop_title}", icon="🛍️"),
         st.Page("views/practice.py", title="Entraînement" if is_fr else "Übung", icon="🎯"),

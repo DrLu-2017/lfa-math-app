@@ -392,6 +392,26 @@ with tab_frac:
 # Tab 2: 其他领域的技能地图总览
 # ==========================================
 with tab_other:
+    with st.container(border=True):
+        t_left, t_right = st.columns([3.0, 1.4], gap="medium")
+        with t_left:
+            st.markdown(
+                "### 🏛️ " + ("Royaume #2 : Le Temple des Pourcentages" if is_fr else "Reich #2: Der Prozent-Tempel")
+            )
+            st.caption(
+                "50%, 25%, 10%, Grille des 100 Pierres Dorées (Hunderterfeld) et le Sphinx des Rabais."
+                if is_fr
+                else "50 %, 25 %, 10 %, Hunderterfeld und der Rabatt-Sphinx."
+            )
+        with t_right:
+            if st.button(
+                "🏛️ " + ("Explorer le Temple (%)" if is_fr else "Prozent-Tempel öffnen"),
+                key="tree_open_temple_pct",
+                type="primary",
+                use_container_width=True,
+            ):
+                st.switch_page("views/temple_percent.py")
+
     for d_key, d_meta in DOMAINS.items():
         st.markdown(f"### {d_meta['badge']} {d_meta[lang]}")
         d_keys = [k for k, v in TOPICS.items() if v["domain"] == d_key]

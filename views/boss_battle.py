@@ -291,7 +291,7 @@ if st.session_state.boss_victory:
         st.session_state.selected_topic = "d2_d3_probas_prop"
         st.session_state.selected_subskill = None
         st.session_state.selected_subskill_label = None
-        st.switch_page("views/practice.py")
+        st.switch_page("views/temple_percent.py")
 
     # 展开回看本次战斗的所有题目与解析
     if st.session_state.get("boss_show_replay"):

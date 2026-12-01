@@ -482,9 +482,95 @@ def generate_fraction_subskill(subskill: str, lang: str = "FR") -> dict:
     }
 
 
+def generate_percent_subskill(subskill: str, lang: str = "FR") -> dict:
+    """专门针对 Temple des Pourcentages 3个圣殿的精准出题器"""
+    is_fr = lang == "FR"
+    terms = GLOSSARY["🟣 Grandeurs, Durées & 🔵 Données/Probas (M1–M2, D1–D3)"]
+
+    if subskill == "pct_atrium":
+        # 50% (moitié), 25% (quart), 75% (3 quarts)
+        pct = random.choice([25, 50, 75])
+        base = random.choice([12, 16, 20, 24, 32, 40, 60, 80, 100, 120])
+        ans = str((base * pct) // 100)
+        trick_fr = "÷ 2" if pct == 50 else ("÷ 4" if pct == 25 else "(÷ 4) × 3")
+        trick_de = ": 2" if pct == 50 else (": 4" if pct == 25 else "(: 4) · 3")
+        prompt = (
+            f"🏛️ **Atrium des Moitiés & Quarts** : Calcule **{pct} %** de **{base}** :"
+            if is_fr
+            else f"🏛️ **Atrium der Hälften & Viertel**: Berechne **{pct} %** von **{base}**:"
+        )
+        latex = rf"{pct}\% \text{{ de }} {base} = \; ?" if is_fr else rf"{pct}\% \text{{ von }} {base} = \; ?"
+        exp = (
+            f"Astuce : {pct} % revient à faire {base} {trick_fr} = `{ans}`."
+            if is_fr
+            else f"Trick: {pct} % bedeutet {base} {trick_de} = `{ans}`."
+        )
+        topic = "d2_d3_probas_prop"
+
+    elif subskill == "pct_nef":
+        # 10%, 20%, centièmes -> pourcentage
+        if random.choice([True, False]):
+            pct = random.choice([10, 20, 30, 40])
+            base = random.choice([30, 50, 70, 90, 110, 150, 200])
+            ans = str((base * pct) // 100)
+            prompt = (
+                f"🔢 **Nef des Centièmes** : Calcule **{pct} %** de **{base}** :"
+                if is_fr
+                else f"🔢 **Dezimal-Schiff**: Berechne **{pct} %** von **{base}**:"
+            )
+            latex = rf"\frac{{{pct}}}{{100}} \times {base} = \; ?"
+            exp = f"10 % de {base} = {base // 10}, donc {pct} % = {pct // 10} × {base // 10} = `{ans}`."
+        else:
+            p = random.choice([10, 20, 25, 50, 75])
+            k = random.choice([1, 2, 4])
+            # ex: 1/4 = ? %, 2/10 = ? %
+            frac = sp.Rational(p, 100)
+            ans = str(p)
+            prompt = (
+                f"🔢 **Nef des Centièmes** : À quel **pourcentage (%)** correspond la fraction suivante ? (nombre sans %)"
+                if is_fr
+                else f"🔢 **Dezimal-Schiff**: Welchem **Prozentsatz (%)** entspricht dieser Bruch? (nur die Zahl)"
+            )
+            latex = rf"\frac{{{frac.p}}}{{{frac.q}}} = \frac{{\square}}{{100}} \quad (\text{{en }}\%)"
+            exp = f"$\\frac{{{frac.p}}}{{{frac.q}}} = \\frac{{{p}}}{{100}}$ = `{p}` %."
+        topic = "n5_fractions_ops"
+
+    else:  # pct_sphinx: Rabais & Soldes (折扣后价格或折扣金额)
+        price = random.choice([20, 40, 60, 80, 100, 120, 200])
+        disc = random.choice([10, 20, 25, 50])
+        reduction = (price * disc) // 100
+        ans = str(price - reduction)
+        prompt = (
+            f"🦁 **Sphinx des Soldes** : Un jeu coûte **{price} €**. Il y a une **réduction de {disc} %**. Quel est le **nouveau prix soldé** (en €, nombre uniquement) ?"
+            if is_fr
+            else f"🦁 **Rabatt-Sphinx**: Ein Spiel kostet **{price} €** mit **{disc} % Rabatt**. Was ist der **neue Preis** (nur die Zahl)?"
+        )
+        latex = rf"{price}\text{{ €}} - {disc}\% = \; ?"
+        exp = (
+            f"Réduction : {disc} % de {price} € = {reduction} €. Nouveau prix : {price} − {reduction} = `{ans}` €."
+            if is_fr
+            else f"Rabatt: {disc} % von {price} € = {reduction} €. Neuer Preis: {price} − {reduction} = `{ans}` €."
+        )
+        topic = "d2_d3_probas_prop"
+
+    return {
+        "topic": topic,
+        "subskill": subskill,
+        "lang": lang,
+        "prompt": prompt,
+        "latex": latex,
+        "answer": ans,
+        "explanation": exp,
+        "terms": terms,
+        "placeholder": "ex: 45" if is_fr else "z.B. 45",
+    }
+
+
 def generate_question(topic: str, lang: str = "FR", subskill: str | None = None) -> dict:
     if subskill and subskill.startswith("frac_"):
         return generate_fraction_subskill(subskill, lang)
+    if subskill and subskill.startswith("pct_"):
+        return generate_percent_subskill(subskill, lang)
     # 兼容旧存档 topic key
     legacy_map = {
         "priorites": "n6_algebre",
