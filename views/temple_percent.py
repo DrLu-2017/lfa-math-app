@@ -161,7 +161,7 @@ def _render_grid_html(pct: int, is_fr: bool) -> str:
      box-shadow:0 6px 18px rgba(71,41,18,0.06);">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.55rem;">
     <div style="font-family:Quicksand,sans-serif;font-weight:800;font-size:1.05rem;color:#2e1502;">
-      ::: {"La Grille des 100 Pierres Dorées" if is_fr else "Das 100-Steine-Feld"}
+      🧮 {"La Grille des 100 Pierres Dorées" if is_fr else "Das 100-Steine-Feld"}
     </div>
     <span style="font-size:0.75rem;font-weight:700;color:#865400;background:#fff1e9;
           padding:0.18rem 0.6rem;border-radius:999px;border:1px solid #ffdcc5;">
@@ -290,11 +290,11 @@ def main() -> None:
         ):
             st.switch_page("views/skill_tree.py")
     with top_r:
-        st.markdown(
+        st.html(
             f"""
             <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
                  gap:0.65rem;background:#ffffff;border:1px solid #ffdcc5;border-radius:1.1rem;
-                 padding:0.6rem 1rem;">
+                 padding:0.65rem 1rem;box-shadow:0 3px 10px rgba(71,41,18,0.04);">
               <div style="font-family:Quicksand,sans-serif;font-weight:800;font-size:0.95rem;color:#2e1502;">
                 🏛️ {"ROYAUME #2 • LE TEMPLE DES POURCENTAGES" if is_fr else "REICH #2 • DER PROZENT-TEMPEL"}
               </div>
@@ -304,25 +304,23 @@ def main() -> None:
                 <span>🏛️ 3 {"Sanctuaires" if is_fr else "Heiligtümer"}</span>
               </div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
-    st.markdown(
+    st.html(
         '<div style="display:inline-block;background:#92f7c3;color:#005235;border-radius:999px;'
-        'padding:0.2rem 0.75rem;font-size:0.78rem;font-weight:800;margin:0.35rem 0 0.65rem 0;">'
+        'padding:0.22rem 0.8rem;font-size:0.78rem;font-weight:800;margin:0.15rem 0 0.45rem 0;">'
         + ("🟢 6e • HarmoS 8H / LP21 • Royaume des Pourcentages Débloqué !" if is_fr else "🟢 6. Klasse • LP21 / HarmoS • Prozent-Tempel freigeschaltet!")
-        + "</div>",
-        unsafe_allow_html=True,
+        + "</div>"
     )
 
     # Hero Sky Temple SVG Banner
-    st.markdown(_render_temple_banner_svg(username, is_fr), unsafe_allow_html=True)
+    st.html(_render_temple_banner_svg(username, is_fr))
 
     # Guardian Dialogue Card: Archimède le Héron-Sphinx
     g_col1, g_col2 = st.columns([4.2, 1.3], gap="medium")
     with g_col1:
-        st.markdown(
+        st.html(
             f"""
             <div style="background:#ffffff;border:1px solid #ffdcc5;border-radius:1.25rem;
                  padding:0.9rem 1.15rem;box-shadow:0 4px 12px rgba(71,41,18,0.05);">
@@ -346,8 +344,7 @@ def main() -> None:
                 </span>
               </div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
     with g_col2:
         if st.button(
@@ -394,7 +391,7 @@ def main() -> None:
           </div>
         </div>
         """
-        st.markdown(
+        st.html(
             _sanctuary_card_html(
                 num=1,
                 status_label="Sanctuaire 1 • Prêt / Bereit" if is_fr else "Heiligtum 1 • Bereit",
@@ -411,8 +408,7 @@ def main() -> None:
                 unlocked=True,
                 benchmarks_html=bench_html,
                 border_color="#2d6a4f",
-            ),
-            unsafe_allow_html=True,
+            )
         )
         if st.button(
             "🏛️ " + ("Entrer dans l'Atrium / Eintreten →" if is_fr else "Ins Atrium eintreten →"),
@@ -425,7 +421,7 @@ def main() -> None:
         st.markdown("<div style='height:0.55rem;'></div>", unsafe_allow_html=True)
 
         # Sanctuary 2: Nef des Décimaux & Centièmes
-        st.markdown(
+        st.html(
             _sanctuary_card_html(
                 num=2,
                 status_label=(
@@ -452,8 +448,7 @@ def main() -> None:
                 unlocked=nef_unlocked,
                 border_color="#2d6a4f" if nef_unlocked else "#ffb95f",
                 bg_color="#ffffff" if nef_unlocked else "#fff4eb",
-            ),
-            unsafe_allow_html=True,
+            )
         )
         if st.button(
             ("🚪 " + ("Entrer dans la Nef (Décimaux & %)" if is_fr else "Ins Dezimal-Schiff"))
@@ -470,7 +465,7 @@ def main() -> None:
         st.markdown("<div style='height:0.55rem;'></div>", unsafe_allow_html=True)
 
         # Sanctuary 3: Le Sphinx des Rabais & Soldes (Boss #2)
-        st.markdown(
+        st.html(
             _sanctuary_card_html(
                 num=3,
                 status_label=(
@@ -501,8 +496,7 @@ def main() -> None:
                 unlocked=sphinx_unlocked,
                 border_color="#d48806" if sphinx_unlocked else "#ffb95f",
                 bg_color="#ffffff" if sphinx_unlocked else "#fff4eb",
-            ),
-            unsafe_allow_html=True,
+            )
         )
         if st.button(
             ("🦁 " + ("Affronter le Sphinx des Rabais" if is_fr else "Gegen den Rabatt-Sphinx"))
@@ -544,7 +538,7 @@ def main() -> None:
         )
         st.session_state.temple_grid_pct = int(chosen_pct)
 
-        st.markdown(_render_grid_html(int(st.session_state.temple_grid_pct), is_fr), unsafe_allow_html=True)
+        st.html(_render_grid_html(int(st.session_state.temple_grid_pct), is_fr))
 
         st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
 
@@ -581,7 +575,7 @@ def main() -> None:
             </div>
             """
 
-        st.markdown(
+        st.html(
             f"""
             <div style="background:#ffffff;border:1px solid #ffdcc5;border-radius:1.4rem;
                  padding:1rem 1.15rem;box-shadow:0 6px 18px rgba(71,41,18,0.06);">
@@ -611,8 +605,7 @@ def main() -> None:
               </div>
               {parent_mission_block}
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
     st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)
