@@ -6,6 +6,13 @@ secondaryBackgroundColor = "#F5ECE0"
 textColor = "#1E293B"
 font = "sans serif"
 
+[server]
+address = "0.0.0.0"
+enableCORS = false
+enableXsrfProtection = false
+websocketPingInterval = 15
+fileWatcherType = "none"
+
 [browser]
 gatherUsageStats = false
 
