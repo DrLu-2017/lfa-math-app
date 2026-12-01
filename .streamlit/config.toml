@@ -5,3 +5,9 @@ backgroundColor = "#FAF6EE"
 secondaryBackgroundColor = "#F5ECE0"
 textColor = "#1E293B"
 font = "sans serif"
+
+[browser]
+gatherUsageStats = false
+
+[runner]
+fastReruns = true

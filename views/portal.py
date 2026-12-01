@@ -13,11 +13,12 @@ from gamification import AVATARS, get_level_info
 from themes import THEMES, get_theme_meta
 
 
-def render_login_portal():
+def render_login_portal(families: list[dict] | None = None, preloaded_members: list[dict] | None = None):
     lang = st.session_state.get("lang", "FR")
     is_fr = lang == "FR"
 
-    families = get_families()
+    if families is None:
+        families = get_families()
     fam_ids = [f["id"] for f in families]
     if "active_family_id" not in st.session_state or st.session_state.active_family_id not in fam_ids:
         st.session_state.active_family_id = fam_ids[0]
@@ -90,14 +91,19 @@ def render_login_portal():
                     unsafe_allow_html=True,
                 )
 
-        fam = get_family(st.session_state.active_family_id)
-        members = get_students_in_family(fam["id"])
+        fam = next((f for f in families if f["id"] == st.session_state.active_family_id), None) or get_family(st.session_state.active_family_id)
+        if preloaded_members is not None and preloaded_members and preloaded_members[0].get("family_id") == fam["id"]:
+            members = preloaded_members
+        else:
+            members = get_students_in_family(fam["id"])
 
         # 儿童护照卡片网格 (每行最多3张)
         cols_per_row = min(3, max(2, len(members)))
         k_cols = st.columns(cols_per_row)
+        stats_cache: dict[int, dict] = {}
         for idx, m in enumerate(members):
             ms = get_stats(m["id"])
+            stats_cache[m["id"]] = ms
             tk = ms.get("theme", "nook")
             tm = get_theme_meta(tk)
             lvl = get_level_info(ms["xp"], lang, tk)
@@ -178,7 +184,7 @@ def render_login_portal():
         # 底部 2:1 卡片：左侧 Espace Parents + 右侧 + Nouveau Passeport 提示卡
         bot_l, bot_r = st.columns([2, 1])
         with bot_l:
-            sample_stats = get_stats(members[0]["id"])
+            sample_stats = stats_cache.get(members[0]["id"]) or get_stats(members[0]["id"])
             with st.container(border=True):
                 st.markdown(
                     f"""

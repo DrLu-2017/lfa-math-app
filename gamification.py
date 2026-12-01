@@ -292,14 +292,14 @@ def generate_mcq_choices(answer_str: str) -> list[str]:
     return choices
 
 
-def inject_custom_css(theme_key: str = "nook"):
+@st.cache_data(show_spinner=False)
+def _build_custom_css(theme_key: str = "nook") -> str:
     t = get_theme_meta(theme_key)
     is_light_hero = theme_key == "nook"
     hero_title_col = "#135D3E" if is_light_hero else "#FFFFFF"
     hero_sub_col = "#475569" if is_light_hero else "rgba(255,255,255,0.92)"
 
-    st.markdown(
-        f"""
+    return f"""
         <style>
         #MainMenu {{visibility: hidden;}}
         footer {{visibility: hidden;}}
@@ -589,6 +589,8 @@ def inject_custom_css(theme_key: str = "nook"):
             color: #64748B;
         }}
         </style>
-        """,
-        unsafe_allow_html=True,
-    )
+        """
+
+
+def inject_custom_css(theme_key: str = "nook"):
+    st.markdown(_build_custom_css(theme_key), unsafe_allow_html=True)

@@ -42,6 +42,11 @@ def _table_exists(conn, table: str) -> bool:
 
 def init_db():
     with get_conn() as conn:
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA synchronous=NORMAL")
+        except Exception:
+            pass
         # 1. 家庭表 (Families)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS families (

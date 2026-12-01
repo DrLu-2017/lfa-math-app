@@ -1,6 +1,5 @@
 import re
 import streamlit as st
-import plotly.graph_objects as go
 from curriculum import DOMAINS, TOPICS, FICHES_METHODES, generate_question, check_answer
 from db import (
     add_xp,
@@ -185,6 +184,7 @@ def _render_visual_aid(q_data: dict):
     frac_match = re.search(r"\\frac\{(\d+)\}\{(\d+)\}", ltx)
 
     if t_k in ("n2_fractions", "n5_fractions_ops") and frac_match:
+        import plotly.graph_objects as go
         num = int(frac_match.group(1))
         den = max(1, min(12, int(frac_match.group(2))))
         num = min(num, den)
@@ -211,6 +211,7 @@ def _render_visual_aid(q_data: dict):
         st.plotly_chart(fig, use_container_width=True)
         st.caption(f"🟢 {num} {'part(s) sur' if is_fr else 'Teil(e) von'} {den}")
     elif t_k == "g6_triangles":
+        import plotly.graph_objects as go
         fig = go.Figure(
             go.Scatter(
                 x=[0, 4, 1.5, 0],
@@ -236,6 +237,7 @@ def _render_visual_aid(q_data: dict):
         st.plotly_chart(fig, use_container_width=True)
         st.info("📐 **A + B + C = 180°**")
     elif t_k == "m1_aires":
+        import plotly.graph_objects as go
         fig = go.Figure(
             go.Scatter(
                 x=[0, 5, 5, 0, 0],

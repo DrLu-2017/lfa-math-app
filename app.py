@@ -6,7 +6,15 @@ from themes import get_theme_meta
 from views.portal import render_login_portal, render_onboarding_wizard
 
 st.set_page_config(page_title="LFA Math Universe · 6e", page_icon="🏝️", layout="wide")
-init_db()
+
+
+@st.cache_resource
+def _ensure_db_initialized() -> bool:
+    init_db()
+    return True
+
+
+_ensure_db_initialized()
 
 if "lang" not in st.session_state:
     st.session_state.lang = "FR"
@@ -30,7 +38,7 @@ if "active_student_id" not in st.session_state or st.session_state.active_studen
 # ==========================================
 if st.session_state.auth_role is None:
     inject_custom_css("nook")
-    render_login_portal()
+    render_login_portal(families=families, preloaded_members=students_in_fam)
     st.stop()
 
 stats = get_stats(st.session_state.active_student_id)

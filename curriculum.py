@@ -1,11 +1,6 @@
 import random
 from decimal import Decimal
-import sympy as sp
-from sympy.parsing.sympy_parser import (
-    parse_expr,
-    standard_transformations,
-    implicit_multiplication_application,
-)
+from fractions import Fraction
 
 # ==========================================
 # 0. iParcours Maths 6e (Édition 2025) 四大领域
@@ -318,8 +313,8 @@ def generate_fraction_subskill(subskill: str, lang: str = "FR") -> dict:
         den = random.choice([4, 5, 6, 8, 10])
         taken = random.randint(1, den - 1)
         left = den - taken
-        frac = sp.Rational(left, den)
-        ans = f"{frac.p}/{frac.q}" if frac.q != 1 else str(frac.p)
+        frac = Fraction(left, den)
+        ans = f"{frac.numerator}/{frac.denominator}" if frac.denominator != 1 else str(frac.numerator)
         prompt = (
             f"Un gâteau est coupé en **{den} parts égales**. On mange **{taken} part(s)**. Quelle **fraction** du gâteau reste-t-il ? (ex: `3/8`)"
             if is_fr
@@ -372,19 +367,19 @@ def generate_fraction_subskill(subskill: str, lang: str = "FR") -> dict:
         topic = "n2_fractions"
 
     elif subskill == "frac_simplif":
-        base = sp.Rational(random.randint(1, 5), random.choice([2, 3, 4, 5, 7]))
-        while base.q == 1:
-            base = sp.Rational(random.randint(1, 5), random.choice([2, 3, 4, 5, 7]))
+        base = Fraction(random.randint(1, 5), random.choice([2, 3, 4, 5, 7]))
+        while base.denominator == 1:
+            base = Fraction(random.randint(1, 5), random.choice([2, 3, 4, 5, 7]))
         k = random.choice([2, 3, 4, 5])
-        big_n, big_d = base.p * k, base.q * k
-        ans = f"{base.p}/{base.q}"
+        big_n, big_d = base.numerator * k, base.denominator * k
+        ans = f"{base.numerator}/{base.denominator}"
         prompt = (
             "Simplifie cette fraction au maximum (forme irréductible `a/b`) :"
             if is_fr
             else "Kürze diesen Bruch vollständig (Antwort als `a/b`):"
         )
         latex = rf"\frac{{{big_n}}}{{{big_d}}} = \frac{{\square}}{{\square}}"
-        exp = f"On divise le numérateur et le dénominateur par {k} : `{big_n} ÷ {k} = {base.p}` et `{big_d} ÷ {k} = {base.q}` → `{ans}`."
+        exp = f"On divise le numérateur et le dénominateur par {k} : `{big_n} ÷ {k} = {base.numerator}` et `{big_d} ÷ {k} = {base.denominator}` → `{ans}`."
         topic = "n5_fractions_ops"
 
     elif subskill == "frac_meme_den":
@@ -393,8 +388,8 @@ def generate_fraction_subskill(subskill: str, lang: str = "FR") -> dict:
         d2 = d1 * k
         a = random.randint(1, d1 - 1)
         b = random.randint(1, d2 - a * k) if d2 - a * k >= 1 else 1
-        frac = sp.Rational(a, d1) + sp.Rational(b, d2)
-        ans = f"{frac.p}/{frac.q}" if frac.q != 1 else str(frac.p)
+        frac = Fraction(a, d1) + Fraction(b, d2)
+        ans = f"{frac.numerator}/{frac.denominator}" if frac.denominator != 1 else str(frac.numerator)
         prompt = (
             f"Mets les deux fractions au **même dénominateur ({d2})** puis additionne (réponse `a/b`) :"
             if is_fr
@@ -410,16 +405,16 @@ def generate_fraction_subskill(subskill: str, lang: str = "FR") -> dict:
         if is_add:
             a = random.randint(1, den - 2)
             b = random.randint(1, den - a)
-            frac = sp.Rational(a + b, den)
+            frac = Fraction(a + b, den)
             latex = rf"\frac{{{a}}}{{{den}}} + \frac{{{b}}}{{{den}}}"
             raw_top = a + b
         else:
             a = random.randint(3, den - 1)
             b = random.randint(1, a - 1)
-            frac = sp.Rational(a - b, den)
+            frac = Fraction(a - b, den)
             latex = rf"\frac{{{a}}}{{{den}}} - \frac{{{b}}}{{{den}}}"
             raw_top = a - b
-        ans = f"{frac.p}/{frac.q}" if frac.q != 1 else str(frac.p)
+        ans = f"{frac.numerator}/{frac.denominator}" if frac.denominator != 1 else str(frac.numerator)
         prompt = (
             "Calcule cette somme ou différence de fractions (réponse `a/b`) :"
             if is_fr
@@ -431,8 +426,8 @@ def generate_fraction_subskill(subskill: str, lang: str = "FR") -> dict:
     elif subskill == "frac_quantite":
         den = random.choice([3, 4, 5, 6, 8])
         num = random.randint(1, den - 1)
-        frac = sp.Rational(num, den)
-        num, den = frac.p, frac.q
+        frac = Fraction(num, den)
+        num, den = frac.numerator, frac.denominator
         unit_val = random.randint(3, 12)
         total = den * unit_val
         ans = str(num * unit_val)
@@ -454,8 +449,8 @@ def generate_fraction_subskill(subskill: str, lang: str = "FR") -> dict:
         while a + 2 * b >= den_big:
             b = max(1, b - 1)
             a = max(1, a - 1)
-        rem_frac = 1 - sp.Rational(a, den_big) - sp.Rational(b, den_small)
-        ans = f"{rem_frac.p}/{rem_frac.q}" if rem_frac.q != 1 else str(rem_frac.p)
+        rem_frac = 1 - Fraction(a, den_big) - Fraction(b, den_small)
+        ans = f"{rem_frac.numerator}/{rem_frac.denominator}" if rem_frac.denominator != 1 else str(rem_frac.numerator)
         prompt = (
             f"👑 **Défi du Gardien** : Un panier contient {den_big} pêches. On en donne $\\frac{{{a}}}{{{den_big}}}$ à Méli et $\\frac{{{b}}}{{{den_small}}}$ à Mélo. Quelle **fraction** reste-t-il ? (`a/b`)"
             if is_fr
@@ -524,15 +519,15 @@ def generate_percent_subskill(subskill: str, lang: str = "FR") -> dict:
             p = random.choice([10, 20, 25, 50, 75])
             k = random.choice([1, 2, 4])
             # ex: 1/4 = ? %, 2/10 = ? %
-            frac = sp.Rational(p, 100)
+            frac = Fraction(p, 100)
             ans = str(p)
             prompt = (
                 f"🔢 **Nef des Centièmes** : À quel **pourcentage (%)** correspond la fraction suivante ? (nombre sans %)"
                 if is_fr
                 else f"🔢 **Dezimal-Schiff**: Welchem **Prozentsatz (%)** entspricht dieser Bruch? (nur die Zahl)"
             )
-            latex = rf"\frac{{{frac.p}}}{{{frac.q}}} = \frac{{\square}}{{100}} \quad (\text{{en }}\%)"
-            exp = f"$\\frac{{{frac.p}}}{{{frac.q}}} = \\frac{{{p}}}{{100}}$ = `{p}` %."
+            latex = rf"\frac{{{frac.numerator}}}{{{frac.denominator}}} = \frac{{\square}}{{100}} \quad (\text{{en }}\%)"
+            exp = f"$\\frac{{{frac.numerator}}}{{{frac.denominator}}} = \\frac{{{p}}}{{100}}$ = `{p}` %."
         topic = "n5_fractions_ops"
 
     else:  # pct_sphinx: Rabais & Soldes (折扣后价格或折扣金额)
@@ -666,8 +661,8 @@ def generate_question(topic: str, lang: str = "FR", subskill: str | None = None)
         if sub == "quantite":
             den = random.choice([2, 3, 4, 5, 6, 8, 10])
             num = random.randint(1, den - 1)
-            frac = sp.Rational(num, den)
-            num, den = frac.p, frac.q
+            frac = Fraction(num, den)
+            num, den = frac.numerator, frac.denominator
             unit_val = random.randint(3, 14)
             total = den * unit_val
             ans = num * unit_val
@@ -829,8 +824,8 @@ def generate_question(topic: str, lang: str = "FR", subskill: str | None = None)
             den = random.choice([5, 7, 8, 9, 11])
             a = random.randint(1, den - 2)
             b = random.randint(1, den - a)
-            frac = sp.Rational(a + b, den)
-            ans_str = f"{frac.p}/{frac.q}" if frac.q != 1 else str(frac.p)
+            frac = Fraction(a + b, den)
+            ans_str = f"{frac.numerator}/{frac.denominator}" if frac.denominator != 1 else str(frac.numerator)
             prompt = (
                 "Calcule et donne le résultat sous forme de fraction (ex: `5/7`) ou d'entier :"
                 if is_fr
@@ -848,8 +843,8 @@ def generate_question(topic: str, lang: str = "FR", subskill: str | None = None)
             d2 = d1 * k
             a = 1
             b = random.randint(1, d2 - k - 1) if d2 - k - 1 >= 1 else 1
-            frac = sp.Rational(a, d1) + sp.Rational(b, d2)
-            ans_str = f"{frac.p}/{frac.q}" if frac.q != 1 else str(frac.p)
+            frac = Fraction(a, d1) + Fraction(b, d2)
+            ans_str = f"{frac.numerator}/{frac.denominator}" if frac.denominator != 1 else str(frac.numerator)
             prompt = (
                 "Réduis au même dénominateur puis additionne (réponse sous forme `a/b`) :"
                 if is_fr
@@ -1198,8 +1193,8 @@ def generate_question(topic: str, lang: str = "FR", subskill: str | None = None)
             b = random.randint(2, 6)
             v = random.randint(1, 5)
             total = r + b + v
-            frac = sp.Rational(r, total)
-            ans_str = f"{frac.p}/{frac.q}"
+            frac = Fraction(r, total)
+            ans_str = f"{frac.numerator}/{frac.denominator}" if frac.denominator != 1 else str(frac.numerator)
             prompt = (
                 f"Un sac contient **{r} billes rouges**, **{b} bleues** et **{v} vertes**. On tire une bille au hasard. Quelle est la **probabilité** de tirer une bille **rouge** ? (réponse en fraction `a/b`)"
                 if is_fr
@@ -1266,6 +1261,23 @@ def check_answer(user_input: str, correct_str: str) -> tuple[bool, str]:
     cleaned = user_input.strip().replace(",", ".").replace("%", "").replace(" ", "")
     if "=" in cleaned:
         cleaned = cleaned.split("=")[-1]
+
+    # Fast zero-dependency numeric/fraction comparison before lazily loading SymPy
+    try:
+        u_frac = Fraction(cleaned)
+        c_frac = Fraction(str(correct_str).strip().replace(",", ".").replace(" ", ""))
+        return bool(u_frac == c_frac), "ok"
+    except ZeroDivisionError:
+        return False, "parse_error"
+    except ValueError:
+        pass
+
+    import sympy as sp
+    from sympy.parsing.sympy_parser import (
+        parse_expr,
+        standard_transformations,
+        implicit_multiplication_application,
+    )
 
     transformations = standard_transformations + (implicit_multiplication_application,)
     try:
