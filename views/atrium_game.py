@@ -344,7 +344,7 @@ def _render_success_feedback_screen(
     safe_user = _html.escape(username)
     a_l, a_r = st.columns([4.4, 1.3], gap="medium")
     with a_l:
-        st.markdown(
+        st.html(
             f"""
             <div style="background:#ffffff;border:1px solid #ffdcc5;border-radius:1.4rem;padding:1rem 1.2rem;
                  box-shadow:0 6px 18px rgba(71,41,18,0.06);">
@@ -365,8 +365,7 @@ def _render_success_feedback_screen(
                 </div>
               </div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
     with a_r:
         if st.button("🔊 " + ("Réécouter (FR & DE)" if is_fr else "Nochmal anhören"), key="fb_audio_replay", use_container_width=True):
@@ -380,7 +379,7 @@ def _render_success_feedback_screen(
     c_loot, c_codex, c_fam = st.columns(3, gap="medium")
 
     with c_loot:
-        st.markdown(
+        st.html(
             f"""
             <div style="background:#ffffff;border:1px solid #ffdcc5;border-radius:1.4rem;padding:1rem 1.1rem;
                  box-shadow:0 6px 18px rgba(71,41,18,0.05);height:100%;">
@@ -405,12 +404,11 @@ def _render_success_feedback_screen(
                 ✨ {lvl_info['xp_to_next']} XP → Niv. {lvl_info['level'] + 1}
               </div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
     with c_codex:
-        st.markdown(
+        st.html(
             f"""
             <div style="background:#ffffff;border:1px solid #ffdcc5;border-radius:1.4rem;padding:1rem 1.1rem;
                  box-shadow:0 6px 18px rgba(71,41,18,0.05);height:100%;">
@@ -427,13 +425,12 @@ def _render_success_feedback_screen(
                 💡 <b>{"Astuce" if is_fr else "Trick"} :</b> {_trick_text(target_pct, is_fr)}
               </div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
     with c_fam:
         daily_solved = int(stats.get("daily_solved", 0) or 0)
-        st.markdown(
+        st.html(
             f"""
             <div style="background:#ffffff;border:1px solid #ffdcc5;border-radius:1.4rem;padding:1rem 1.1rem;
                  box-shadow:0 6px 18px rgba(71,41,18,0.05);height:100%;">
@@ -451,8 +448,7 @@ def _render_success_feedback_screen(
                 </div>
               </div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
     st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
@@ -615,19 +611,18 @@ def main() -> None:
         fb_state = st.session_state.get("atrium_feedback")
         round_done = bool(st.session_state.get("atrium_answered")) and bool(fb_state and fb_state[0])
         done_suffix = (" Terminée !" if is_fr else " Gelöst!") if round_done else ""
-        st.markdown(
+        st.html(
             f"""
             <div style="background:#ffffff;border:1px solid #ffdcc5;border-radius:999px;
                  padding:0.45rem 0.9rem;text-align:center;font-family:Quicksand,sans-serif;
                  font-weight:800;font-size:0.9rem;color:#0f5238;">
               🏛️ {"Sanctuaire 1" if is_fr else "Heiligtum 1"} • {"Épreuve" if is_fr else "Prüfung"} {display_round} / {TOTAL_ROUNDS}{done_suffix}
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
     with hud_r:
         hearts_str = "❤️" * hearts + "🤍" * (3 - hearts)
-        st.markdown(
+        st.html(
             f"""
             <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:0.45rem;">
               <span style="background:#ffddb8;color:#653e00;border-radius:999px;padding:0.35rem 0.75rem;
@@ -637,8 +632,7 @@ def main() -> None:
               <span style="background:#92f7c3;color:#005235;border-radius:999px;padding:0.35rem 0.75rem;
                     font-weight:800;font-size:0.82rem;">✨ +{int(st.session_state.atrium_xp)} XP · {cur_icon} +{int(st.session_state.atrium_coins)}</span>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
 
     st.markdown("<div style='height:0.5rem;'></div>", unsafe_allow_html=True)
@@ -647,7 +641,7 @@ def main() -> None:
     if st.session_state.atrium_finished or idx >= TOTAL_ROUNDS:
         score = int(st.session_state.atrium_score)
         stars_earned = 3 if score >= 4 else (2 if score >= 3 else (1 if score >= 1 else 0))
-        st.markdown(
+        st.html(
             f"""
             <div style="background:linear-gradient(135deg,#fff8f5,#e8f8ee);border:2px solid #2d6a4f;
                  border-radius:1.75rem;padding:2rem 1.5rem;text-align:center;
@@ -664,8 +658,7 @@ def main() -> None:
                 <span style="background:#ffddb8;color:#653e00;border-radius:999px;padding:0.4rem 1rem;font-weight:800;">{cur_icon} +{int(st.session_state.atrium_coins)} {cur_label}</span>
               </div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
         v1, v2, v3 = st.columns(3, gap="medium")
         if v1.button("🔄 " + ("Rejouer l'Atrium" if is_fr else "Atrium wiederholen"), use_container_width=True):
@@ -725,7 +718,7 @@ def main() -> None:
     # 2. Archimède Dialogue Card
     d_l, d_r = st.columns([4.4, 1.2], gap="medium")
     with d_l:
-        st.markdown(
+        st.html(
             f"""
             <div style="background:#ffffff;border:1px solid #ffdcc5;border-radius:1.3rem;padding:0.95rem 1.2rem;
                  box-shadow:0 4px 12px rgba(71,41,18,0.05);">
@@ -746,8 +739,7 @@ def main() -> None:
                 💡 {"Astuce" if is_fr else "Tipp"} : {_trick_text(target_pct, is_fr)}
               </div>
             </div>
-            """,
-            unsafe_allow_html=True,
+            """
         )
     with d_r:
         if st.button("🔊 " + ("Écouter (FR & DE)" if is_fr else "Anhören (FR & DE)"), key="atrium_audio", use_container_width=True):
@@ -785,7 +777,7 @@ def main() -> None:
                 if flame_lit
                 else f"{'État' if is_fr else 'Status'} : {altar_pct}% {'activé' if is_fr else 'aktiv'}"
             )
-            st.markdown(
+            st.html(
                 f"""
                 <div style="background:{flame_bg};border:1.5px solid {flame_bd};border-radius:1rem;
                      padding:0.55rem 0.85rem;text-align:center;margin-bottom:0.65rem;">
@@ -796,8 +788,7 @@ def main() -> None:
                     {flame_status}
                   </div>
                 </div>
-                """,
-                unsafe_allow_html=True,
+                """
             )
 
             # Interactive clickable numbered stone grid
@@ -822,7 +813,7 @@ def main() -> None:
                         st.rerun()
 
             # Live Altar equivalence pill strip
-            st.markdown(
+            st.html(
                 f"""
                 <div style="display:flex;flex-wrap:wrap;gap:0.45rem;align-items:center;justify-content:center;
                      background:#fff1e9;border:1px solid #ffdcc5;border-radius:0.85rem;padding:0.55rem 0.7rem;
@@ -834,8 +825,7 @@ def main() -> None:
                   <span>=</span>
                   <span style="background:#0f5238;color:#ffffff;padding:0.15rem 0.55rem;border-radius:0.45rem;">{altar_pct}%</span>
                 </div>
-                """,
-                unsafe_allow_html=True,
+                """
             )
 
             # Quick controls row: +1, -1, Fraction Presets, Reset
@@ -882,7 +872,7 @@ def main() -> None:
                 + "</div>",
                 unsafe_allow_html=True,
             )
-            st.markdown(
+            st.html(
                 f"""
                 <div style="background:#fff1e9;border:1px solid #ffdcc5;border-radius:1rem;padding:0.75rem 1rem;margin:0.4rem 0 0.65rem 0;">
                   <div style="font-family:Quicksand,sans-serif;font-weight:800;font-size:1.25rem;color:#2e1502;">
@@ -895,8 +885,7 @@ def main() -> None:
                 <div style="font-weight:800;font-size:0.98rem;color:#2e1502;margin-bottom:0.55rem;">
                   {"Combien de" if is_fr else "Wie viele"} {cur_label} {_html.escape(username)} {"doit-il déposer dans la coupelle sacrée ?" if is_fr else "muss in die heilige Schale legen?"}
                 </div>
-                """,
-                unsafe_allow_html=True,
+                """
             )
 
             letters = ["A", "B", "C", "D"]
@@ -917,15 +906,14 @@ def main() -> None:
             sel_val = st.session_state.atrium_selected_opt
             altar_ok_preview = altar_pct == target_pct
             opt_chosen = sel_val is not None
-            st.markdown(
+            st.html(
                 f"""
                 <div style="background:#fff8f5;border:1px solid {'#2d6a4f' if (altar_ok_preview and opt_chosen) else '#ffdcc5'};
                      border-radius:0.8rem;padding:0.5rem 0.75rem;margin-top:0.55rem;font-size:0.8rem;color:#2e1502;">
                   {'✅' if altar_ok_preview else '🔸'} {"Autel" if is_fr else "Altar"} : <b>{altar_pct}%</b> ({"objectif" if is_fr else "Ziel"} {target_pct}%) &nbsp;|&nbsp;
                   {'✅' if opt_chosen else '🔸'} {"Coupelle" if is_fr else "Schale"} : <b>{f"{sel_val} {cur_label}" if opt_chosen else ("à choisir" if is_fr else "auswählen")}</b>
                 </div>
-                """,
-                unsafe_allow_html=True,
+                """
             )
 
     st.markdown("<div style='height:0.55rem;'></div>", unsafe_allow_html=True)
@@ -944,10 +932,7 @@ def main() -> None:
             st.session_state.atrium_show_hint = not st.session_state.atrium_show_hint
             st.rerun()
 
-    st.markdown(
-        _render_compass_html(altar_pct, treasure_total, bool(st.session_state.atrium_answered), is_fr),
-        unsafe_allow_html=True,
-    )
+    st.html(_render_compass_html(altar_pct, treasure_total, bool(st.session_state.atrium_answered), is_fr))
 
     if st.session_state.atrium_show_hint:
         div_step = (

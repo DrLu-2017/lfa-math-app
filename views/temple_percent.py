@@ -41,7 +41,7 @@ def _render_temple_banner_svg(username: str, is_fr: bool) -> str:
     return f"""
 <div style="border-radius:1.75rem;overflow:hidden;border:1px solid #ffdcc5;
      box-shadow:0 12px 30px rgba(46,21,2,0.10);background:#1b4332;position:relative;margin-bottom:0.85rem;">
-  <svg viewBox="0 0 960 230" width="100%" height="auto" style="display:block;" xmlns="http://www.w3.org/2000/svg">
+  <svg viewBox="0 0 960 230" style="display:block;width:100%;aspect-ratio:960/230;height:auto;" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="#bfe7f5"/>
