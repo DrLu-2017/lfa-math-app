@@ -25,18 +25,18 @@ THEMES = {
         "world_DE": "Meine Insel",
         "shop_FR": "Boutique Nook",
         "shop_DE": "Nooks Laden",
-        "app_bg": "#FCF8EC",
-        "sidebar_bg": "#F2EAD3",
-        "sidebar_border": "#DFD3B4",
-        "hero_grad": "linear-gradient(135deg, #2D6A4F 0%, #52B788 60%, #74C69D 100%)",
-        "hero_border": "#D8F3DC",
-        "board_grad": "linear-gradient(180deg, #90E0EF 0%, #ADE8F4 26%, #B7E4C7 27%, #95D5B2 100%)",
-        "board_border": "#52B788",
-        "board_ink": "#1B4332",
-        "tile_bg": "rgba(255, 253, 247, 0.90)",
-        "tile_empty_bg": "rgba(216, 243, 220, 0.48)",
-        "tile_border": "#74C69D",
-        "accent": "#2D6A4F",
+        "app_bg": "#FAF6EE",
+        "sidebar_bg": "#F5ECE0",
+        "sidebar_border": "#EADBC8",
+        "hero_grad": "linear-gradient(135deg, #FBF0E4 0%, #F5E6D3 100%)",
+        "hero_border": "#EADBC8",
+        "board_grad": "linear-gradient(180deg, #DCFCE7 0%, #E0F7FA 55%, #ECFDF5 100%)",
+        "board_border": "#86EFAC",
+        "board_ink": "#14532D",
+        "tile_bg": "#FFFFFF",
+        "tile_empty_bg": "rgba(255, 251, 245, 0.72)",
+        "tile_border": "#10B981",
+        "accent": "#135D3E",
         "levels": [
             {"level": 1, "min_xp": 0, "icon": "⛺", "FR": "Campeur 6e", "DE": "Insel-Neuling"},
             {"level": 2, "min_xp": 60, "icon": "🌱", "FR": "Jardinier", "DE": "Insel-Gärtner"},
@@ -318,22 +318,36 @@ def render_world_html(theme_key: str, grid: list[str], world_title: str, owner_n
     star_icons = "⭐" * stars + "☆" * (5 - stars)
     items_map = t["items"]
     text_color = "#F8FAFC" if theme_key == "space" else t["board_ink"]
+    cat_labels = {
+        "nature": ("🌿 Nature" if lang == "FR" else "🌿 Natur", "#ECFDF5", "#065F46"),
+        "building": ("🏡 Base" if lang == "FR" else "🏡 Bau", "#FEF3C7", "#92400E"),
+        "villager": ("🐾 Allié" if lang == "FR" else "🐾 Freund", "#E0F2FE", "#075985"),
+        "terrain": ("· Libre" if lang == "FR" else "· Frei", "#F1F5F9", "#64748B"),
+    }
 
     tiles_html = ""
-    for item_id in clean_grid:
+    for idx, item_id in enumerate(clean_grid):
         meta = items_map.get(item_id, items_map["empty"])
-        cls = "lfa-tile-empty" if item_id == "empty" else "lfa-tile-filled"
+        is_empty = item_id == "empty"
+        cls = "lfa-tile-empty" if is_empty else "lfa-tile-filled"
+        pill_txt, pill_bg, pill_fg = cat_labels.get(meta["cat"], ("✨", "#ECFDF5", "#065F46"))
+        if is_empty and theme_key == "space":
+            pill_bg, pill_fg = "rgba(30,41,59,0.8)", "#94A3B8"
         tiles_html += (
             f'<div class="lfa-island-tile {cls}">'
-            f'<div class="lfa-tile-emoji">{meta["emoji"]}</div>'
+            f'<div class="lfa-tile-top">'
+            f'<span class="lfa-tile-emoji">{meta["emoji"]}</span>'
+            f'<span class="lfa-tile-pill" style="background:{pill_bg};color:{pill_fg};">{pill_txt}</span>'
+            f'</div>'
             f'<div class="lfa-tile-name" style="color:{text_color};">{meta[lang]}</div>'
+            f'<div class="lfa-tile-slot" style="color:{"#94A3B8" if theme_key=="space" else "#64748B"};">Parcelle #{idx + 1}</div>'
             f'</div>'
         )
     return f"""
     <div class="lfa-island-board">
         <div class="lfa-island-header">
-            <span>{t['icon']} <strong>{world_title}</strong> · {owner_avatar} {owner_name}</span>
-            <span>{star_icons}</span>
+            <span>{t['icon']} <strong>{world_title}</strong> &nbsp;·&nbsp; {owner_avatar} {owner_name}</span>
+            <span class="lfa-star-badge">{star_icons} &nbsp;({stars}/5)</span>
         </div>
         <div class="lfa-island-grid">
             {tiles_html}

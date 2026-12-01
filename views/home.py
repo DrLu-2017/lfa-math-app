@@ -32,18 +32,76 @@ cur_name = t_meta["currency_FR"] if is_fr else t_meta["currency_DE"]
 progress = get_topic_progress(sid)
 lvl = get_level_info(stats["xp"], lang, theme_key)
 
-# 1. 主题英雄横幅
-st.markdown(
-    f"""
-    <div class="lfa-hero">
-        <h2>{stats['avatar']} {stats['username']} · {lvl['icon']} {'Niv.' if is_fr else 'Lv.'} {lvl['level']} ({lvl['title']})</h2>
-        <p>🏡 {stats['family_name']} &nbsp;|&nbsp; ⚡ <strong>{stats['xp']} XP</strong> &nbsp;|&nbsp; {cur_icon} <strong>{stats['coins']} {cur_name}</strong> &nbsp;|&nbsp; 🔥 <strong>{stats['streak']} {'jours' if is_fr else 'Tage'}</strong></p>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+# ==========================================
+# 1. Stitch 顶部英雄档案卡 + 右侧 3 枚彩色状态胶囊
+# ==========================================
+h_left, h_right = st.columns([2.3, 1.1])
+with h_left:
+    pct_bar = int(lvl["progress"] * 100)
+    next_txt = (
+        (f"+{lvl['xp_to_next']} XP → {lvl['next_title']}" if is_fr else f"+{lvl['xp_to_next']} XP → {lvl['next_title']}")
+        if lvl["xp_to_next"] > 0
+        else ("👑 Niveau Max !" if is_fr else "👑 Max-Level!")
+    )
+    is_light = theme_key == "nook"
+    h_ink = "#1E293B" if is_light else "#FFFFFF"
+    h_sub = "#475569" if is_light else "rgba(255,255,255,0.9)"
+    st.markdown(
+        f"""
+        <div class="lfa-hero" style="margin-bottom:0;">
+            <div style="display:flex;align-items:center;gap:16px;margin-bottom:0.85rem;">
+                <div style="width:68px;height:68px;border-radius:50%;background:rgba(255,255,255,0.9);border:3px solid #FFFFFF;display:flex;align-items:center;justify-content:center;font-size:2.4rem;box-shadow:0 4px 10px rgba(0,0,0,0.08);">
+                    {stats['avatar']}
+                </div>
+                <div>
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <span style="font-size:1.55rem;font-weight:800;color:{h_ink};">{stats['username']}</span>
+                        <span class="lfa-pill lfa-pill-sky">Bilingue FR • DE</span>
+                        <span class="lfa-pill lfa-pill-mint">{lvl['icon']} Niv. {lvl['level']}</span>
+                    </div>
+                    <div style="font-size:0.95rem;font-weight:700;color:{h_sub};margin-top:2px;">
+                        {t_meta['icon']} {t_meta[lang]} · {lvl['title']}
+                    </div>
+                </div>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:0.84rem;font-weight:700;color:{h_sub};margin-bottom:5px;">
+                <span>XP : {stats['xp']}</span>
+                <span>{next_txt}</span>
+            </div>
+            <div style="background:rgba(255,255,255,0.55);height:10px;border-radius:999px;overflow:hidden;">
+                <div style="width:{max(8, pct_bar)}%;height:100%;background:linear-gradient(90deg,#135D3E,#52B788);border-radius:999px;"></div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-# 2. 主题同伴问候 + 实时基地全景图
+with h_right:
+    st.markdown(
+        f"""
+        <div class="lfa-stat-stack">
+            <div class="lfa-stat-pill" style="background:#FEF9E7;color:#854D0E;">
+                <span>⚡ {stats['xp']} XP</span>
+                <span style="font-size:0.74rem;opacity:0.85;">EXPÉRIENCE</span>
+            </div>
+            <div class="lfa-stat-pill" style="background:#FDF0E6;color:#9A3412;">
+                <span>{cur_icon} {stats['coins']}</span>
+                <span style="font-size:0.74rem;opacity:0.85;">{cur_name.upper()}</span>
+            </div>
+            <div class="lfa-stat-pill" style="background:#FEF3C7;color:#92400E;">
+                <span>🔥 {stats['streak']} {'Jours' if is_fr else 'Tage'}</span>
+                <span style="font-size:0.74rem;opacity:0.85;">SÉRIE</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+st.write("")
+
+# ==========================================
+# 2. 同伴问候气泡 + Stitch 4×2 数学世界全景图
+# ==========================================
 speaker, quote = get_villager_greeting(stats["inventory"], lang, theme_key)
 st.markdown(
     f'<div class="lfa-villager-bubble">💬 <strong>{speaker}</strong> : « {quote} »</div>',
@@ -94,14 +152,25 @@ if resolved_sos:
             mark_sos_replies_seen(student_id=sid)
             st.rerun()
 
-# 5. 每日任务宝箱 + 家长专属任务
+# ==========================================
+# 5. Stitch 每日任务 + 家长任务双栏卡片
+# ==========================================
 q_col1, q_col2 = st.columns(2)
 
 with q_col1:
     with st.container(border=True):
-        st.subheader("📜 " + ("Quêtes du Jour" if is_fr else "Tages-Quests"))
         s_done = min(5, stats["daily_solved"])
         f_done = min(1, stats["daily_fun"])
+        ready_cnt = int(s_done >= 5) + int(f_done >= 1)
+        st.markdown(
+            f"""
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.6rem;">
+                <span style="font-size:1.15rem;font-weight:800;color:#1E293B;">📜 {'Quêtes Quotidiennes' if is_fr else 'Tages-Quests'}</span>
+                <span class="lfa-pill lfa-pill-amber">{ready_cnt}/2 {'Prêtes' if is_fr else 'Fertig'}</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
         st.markdown(f"{'✅' if s_done >= 5 else '⏳'} **{'5 bonnes réponses en Entraînement' if is_fr else '5 richtige Aufgaben im Training'}** (`{s_done}/5`)")
         st.progress(s_done / 5)
@@ -112,7 +181,7 @@ with q_col1:
         if stats["daily_claimed"]:
             st.success("🎁 " + ("Coffre du jour déjà ouvert ! Reviens demain !" if is_fr else "Tages-Truhe heute schon geöffnet!"))
         elif s_done >= 5 and f_done >= 1:
-            if st.button(f"🎁 Ouvrir le Coffre (+35 XP & +20 {cur_icon})" if is_fr else f"🎁 Truhe öffnen (+35 XP & +20 {cur_icon})", type="primary", use_container_width=True):
+            if st.button(f"🎁 Réclamer le Coffre (+35 XP & +20 {cur_icon})" if is_fr else f"🎁 Truhe öffnen (+35 XP & +20 {cur_icon})", type="primary", use_container_width=True):
                 if claim_daily_chest(student_id=sid):
                     st.balloons()
                     st.rerun()
@@ -121,8 +190,16 @@ with q_col1:
 
 with q_col2:
     with st.container(border=True):
-        st.subheader("🎯 " + ("Missions de Papa / Maman" if is_fr else "Eltern-Missionen"))
         missions = get_parent_missions(include_claimed=False, family_id=stats["family_id"], student_id=sid)
+        st.markdown(
+            f"""
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.6rem;">
+                <span style="font-size:1.15rem;font-weight:800;color:#1E293B;">👨‍👩‍👧 {'Mission des Parents' if is_fr else 'Eltern-Missionen'}</span>
+                <span class="lfa-pill lfa-pill-mint">{len(missions)} {'Active(s)' if is_fr else 'Aktiv'}</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
         if not missions:
             st.caption(
                 "Aucune mission en cours. Tes parents peuvent t'en créer dans l'**Espace Parent** !"
@@ -133,7 +210,7 @@ with q_col2:
             for m in missions:
                 t_label = ("Tous chapitres" if is_fr else "Alle Kapitel") if m["topic"] == "all" else TOPICS.get(m["topic"], {}).get("code", m["topic"])
                 who_lbl = "" if m["student_id"] == 0 else f" · {m.get('target_avatar', '')}{m.get('target_name', '')}"
-                st.markdown(f"**🏅 {m['title']}** *({t_label}{who_lbl})*")
+                st.markdown(f"**🏅 « {m['title']} »** *({t_label}{who_lbl})*")
                 st.progress(min(1.0, m["current_count"] / max(1, m["target_count"])))
                 rew_str = f"⚡ +{m['reward_xp']} XP · +15 {cur_icon}" + (f" · 🎁 {m['reward_note']}" if m["reward_note"] else "")
                 st.caption(f"{m['current_count']} / {m['target_count']} — {rew_str}")
@@ -169,7 +246,7 @@ st.subheader("🎮 " + ("Mini-Jeu : Duo FR ↔ DE" if is_fr else "Mini-Spiel: Du
 st.caption(
     f"Associe chaque terme français à son équivalent allemand pour gagner des XP et des {cur_name} !"
     if is_fr
-    else f"Verbinde jeden französischen Begriff mit dem deutschen Gegenstück!"
+    else "Verbinde jeden französischen Begriff mit dem deutschen Gegenstück!"
 )
 
 
@@ -271,3 +348,13 @@ for category, pairs in GLOSSARY.items():
                 col_a, col_b = st.columns(2)
                 col_a.markdown(f"🇫🇷 **{fr}**")
                 col_b.markdown(f"🇩🇪 **{de}**")
+
+st.markdown(
+    """
+    <div class="lfa-footer">
+        <span>🟢 <strong>L'Île Mathématique</strong> · iParcours 6e (2025)</span>
+        <span>Programme FR / DE · Sauvegardé automatiquement</span>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)

@@ -294,6 +294,10 @@ def generate_mcq_choices(answer_str: str) -> list[str]:
 
 def inject_custom_css(theme_key: str = "nook"):
     t = get_theme_meta(theme_key)
+    is_light_hero = theme_key == "nook"
+    hero_title_col = "#135D3E" if is_light_hero else "#FFFFFF"
+    hero_sub_col = "#475569" if is_light_hero else "rgba(255,255,255,0.92)"
+
     st.markdown(
         f"""
         <style>
@@ -302,41 +306,50 @@ def inject_custom_css(theme_key: str = "nook"):
 
         .stApp {{
             background-color: {t['app_bg']};
-            color: #1F2937;
+            color: #1E293B;
         }}
         header[data-testid="stHeader"] {{
             background-color: transparent;
         }}
         .stApp [data-testid="stCaptionContainer"] p {{
-            color: #4B5563 !important;
+            color: #64748B !important;
         }}
         section[data-testid="stSidebar"] {{
             background-color: {t['sidebar_bg']};
-            border-right: 2px solid {t['sidebar_border']};
-            color: #1F2937;
+            border-right: 1px solid {t['sidebar_border']};
+            color: #1E293B;
         }}
 
-        /* 按钮高对比度样式（兼容浅色/深色系统） */
+        /* Stitch 风格纯白圆角卡片容器 */
+        div[data-testid="stVerticalBlockBorderWrapper"] > div {{
+            background-color: #FFFFFF;
+            border-radius: 20px !important;
+            border: 1px solid #EFE4D6 !important;
+            box-shadow: 0 4px 16px rgba(15, 45, 30, 0.05);
+        }}
+
+        /* 按钮高对比度 Stitch 风格 */
         .stButton > button {{
             min-height: 48px;
             border-radius: 16px !important;
             font-weight: 700 !important;
-            font-size: 1.02rem !important;
-            border: 2px solid {t['tile_border']}55 !important;
-            transition: transform 0.12s ease, box-shadow 0.12s ease;
+            font-size: 1.0rem !important;
+            border: 1px solid #E5D9C8 !important;
+            transition: transform 0.14s ease, box-shadow 0.14s ease;
         }}
         .stButton > button[kind="secondary"] {{
-            background-color: #FFFDF7 !important;
-            color: #1F2937 !important;
+            background-color: #FFFDF9 !important;
+            color: #1E293B !important;
         }}
         .stButton > button[kind="secondary"] p,
         .stButton > button[kind="secondary"] span {{
-            color: #1F2937 !important;
+            color: #1E293B !important;
         }}
         .stButton > button[kind="primary"] {{
             background-color: {t['accent']} !important;
             color: #FFFFFF !important;
             border-color: {t['accent']} !important;
+            box-shadow: 0 4px 12px rgba(19, 93, 62, 0.22);
         }}
         .stButton > button[kind="primary"] p,
         .stButton > button[kind="primary"] span {{
@@ -344,95 +357,162 @@ def inject_custom_css(theme_key: str = "nook"):
         }}
         .stButton > button:hover {{
             transform: translateY(-2px);
-            box-shadow: 0 5px 14px rgba(15, 23, 42, 0.15);
+            box-shadow: 0 6px 16px rgba(15, 23, 42, 0.12);
         }}
 
-        /* 英雄横幅始终白字深底 */
+        /* Stitch 欢迎横幅与英雄横幅 */
         .lfa-hero {{
             background: {t['hero_grad']};
-            color: #FFFFFF !important;
-            padding: 1.3rem 1.5rem;
-            border-radius: 22px;
-            border: 3px solid {t['hero_border']};
+            color: {hero_title_col} !important;
+            padding: 1.35rem 1.6rem;
+            border-radius: 24px;
+            border: 1px solid {t['hero_border']};
             margin-bottom: 1rem;
-            box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
-        }}
-        .lfa-hero h2, .lfa-hero p, .lfa-hero strong {{
-            color: #FFFFFF !important;
+            box-shadow: 0 8px 24px rgba(15, 45, 30, 0.08);
         }}
         .lfa-hero h2 {{
-            margin: 0 0 0.25rem 0;
-            font-size: 1.55rem;
+            margin: 0 0 0.3rem 0;
+            color: {hero_title_col} !important;
+            font-size: 1.6rem;
+            font-weight: 800;
         }}
         .lfa-hero p {{
             margin: 0;
-            opacity: 0.96;
+            color: {hero_sub_col} !important;
             font-size: 0.98rem;
         }}
+        .lfa-hero strong {{
+            color: {hero_title_col} !important;
+        }}
 
+        /* Stitch 胶囊标签与数值卡片 */
+        .lfa-pill {{
+            display: inline-block;
+            padding: 0.22rem 0.72rem;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            margin-right: 6px;
+        }}
+        .lfa-pill-mint {{
+            background: #D1FAE5;
+            color: #065F46;
+        }}
+        .lfa-pill-amber {{
+            background: #FEF3C7;
+            color: #92400E;
+        }}
+        .lfa-pill-sky {{
+            background: #E0F2FE;
+            color: #075985;
+        }}
+        .lfa-stat-stack {{
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }}
+        .lfa-stat-pill {{
+            border-radius: 16px;
+            padding: 0.55rem 0.9rem;
+            font-weight: 700;
+            font-size: 0.92rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border: 1px solid rgba(0,0,0,0.05);
+        }}
+
+        /* Stitch 4x2 世界地图容器 */
         .lfa-island-board {{
             background: {t['board_grad']};
-            border: 3px solid {t['board_border']};
-            border-radius: 22px;
-            padding: 1rem 1.2rem;
+            border: 2px solid {t['board_border']};
+            border-radius: 24px;
+            padding: 1.1rem 1.25rem;
             margin-bottom: 1rem;
-            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
+            box-shadow: 0 8px 22px rgba(15, 45, 30, 0.08);
             color: {t['board_ink']};
         }}
         .lfa-island-header {{
             display: flex;
             justify-content: space-between;
             align-items: center;
-            background: rgba(255, 253, 247, 0.92);
-            color: #1F2937;
-            padding: 0.45rem 0.9rem;
+            background: rgba(255, 255, 255, 0.94);
+            color: #1E293B;
+            padding: 0.5rem 1rem;
             border-radius: 999px;
-            margin-bottom: 0.85rem;
-            font-size: 1rem;
-            border: 2px solid {t['tile_border']};
+            margin-bottom: 0.95rem;
+            font-size: 0.98rem;
+            border: 1px solid #E2E8F0;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+        }}
+        .lfa-star-badge {{
+            background: #FEF3C7;
+            color: #92400E;
+            padding: 0.18rem 0.65rem;
+            border-radius: 999px;
+            font-weight: 700;
+            font-size: 0.85rem;
         }}
         .lfa-island-grid {{
             display: grid;
             grid-template-columns: repeat(4, 1fr);
-            gap: 10px;
+            gap: 12px;
         }}
         .lfa-island-tile {{
-            border-radius: 16px;
-            padding: 0.65rem 0.35rem;
-            text-align: center;
+            border-radius: 18px;
+            padding: 0.75rem 0.6rem;
+            text-align: left;
             transition: transform 0.15s ease;
         }}
         .lfa-tile-filled {{
             background: {t['tile_bg']};
             border: 2px solid {t['tile_border']};
-            box-shadow: 0 3px 8px rgba(15, 23, 42, 0.12);
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
         }}
         .lfa-tile-empty {{
             background: {t['tile_empty_bg']};
-            border: 2px dashed {t['tile_border']};
-            opacity: 0.85;
+            border: 2px dashed {t['tile_border']}88;
+            opacity: 0.88;
+        }}
+        .lfa-tile-top {{
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
         }}
         .lfa-tile-emoji {{
-            font-size: 2.1rem;
-            line-height: 1.2;
+            font-size: 1.9rem;
+            line-height: 1.1;
+        }}
+        .lfa-tile-pill {{
+            font-size: 0.7rem;
+            font-weight: 700;
+            padding: 0.15rem 0.5rem;
+            border-radius: 999px;
         }}
         .lfa-tile-name {{
-            font-size: 0.78rem;
-            font-weight: 700;
+            font-size: 0.86rem;
+            font-weight: 800;
+            line-height: 1.25;
+        }}
+        .lfa-tile-slot {{
+            font-size: 0.72rem;
             margin-top: 2px;
         }}
 
+        /* 同伴建议气泡 (类似 Stitch Conseil de Tom Nook) */
         .lfa-villager-bubble {{
-            background: #FFFDF7;
-            border: 2px solid {t['board_border']};
+            background: #FDF4EA;
+            border: 1px solid #F3D9BF;
             border-radius: 18px;
-            padding: 0.7rem 1rem;
-            margin-bottom: 0.85rem;
-            color: #1F2937;
+            padding: 0.8rem 1.1rem;
+            margin-bottom: 0.9rem;
+            color: #451A03;
             font-weight: 600;
-            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);
+            box-shadow: 0 2px 8px rgba(146, 64, 14, 0.05);
         }}
 
+        /* 连击胶囊 & 顶部任务栏 */
         .lfa-combo-pill {{
             display: inline-block;
             background: linear-gradient(90deg, #F59E0B, #EA580C);
@@ -440,28 +520,40 @@ def inject_custom_css(theme_key: str = "nook"):
             padding: 0.35rem 0.95rem;
             border-radius: 999px;
             font-weight: 800;
-            font-size: 0.95rem;
-            margin-bottom: 0.5rem;
-            box-shadow: 0 3px 10px rgba(234, 88, 12, 0.28);
+            font-size: 0.92rem;
+            box-shadow: 0 3px 10px rgba(234, 88, 12, 0.25);
+        }}
+        .lfa-mission-bar {{
+            background: #FFFFFF;
+            border: 1px solid #EFE4D6;
+            border-radius: 999px;
+            padding: 0.65rem 1.2rem;
+            margin-bottom: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 14px rgba(15, 45, 30, 0.05);
         }}
 
+        /* 徽章卡片 */
         .lfa-badge {{
             border-radius: 16px;
-            padding: 0.7rem 0.85rem;
+            padding: 0.75rem 0.85rem;
             text-align: center;
-            border: 2px solid {t['sidebar_border']};
-            background: #FFFDF7;
-            color: #1F2937;
+            border: 1px solid #EFE4D6;
+            background: #FFFFFF;
+            color: #1E293B;
             margin-bottom: 0.5rem;
         }}
         .lfa-badge.unlocked {{
             background: linear-gradient(135deg, #FEF9C3, #DCFCE7);
-            border-color: #EAB308;
+            border-color: #10B981;
         }}
         .lfa-badge.locked {{
             opacity: 0.52;
         }}
 
+        /* 趣味数学积木 */
         .lfa-pyramid-row {{
             display: flex;
             justify-content: center;
@@ -472,18 +564,29 @@ def inject_custom_css(theme_key: str = "nook"):
             min-width: 72px;
             padding: 12px 14px;
             border-radius: 14px;
-            background: linear-gradient(180deg, #FFFDF7, #EFE6CE);
-            border: 2px solid #B09B71;
+            background: linear-gradient(180deg, #FFFFFF, #F5ECE0);
+            border: 2px solid #C8B69E;
             color: #3E2723;
             font-weight: 800;
             font-size: 1.2rem;
             text-align: center;
-            box-shadow: 0 3px 6px rgba(62, 39, 35, 0.1);
+            box-shadow: 0 3px 6px rgba(62, 39, 35, 0.08);
         }}
         .lfa-brick-q {{
             background: linear-gradient(135deg, #FEF08A, #FDE047);
             border: 2px dashed #CA8A04;
             color: #854D0E;
+        }}
+
+        /* 底部 Stitch 页脚 */
+        .lfa-footer {{
+            margin-top: 2rem;
+            padding: 0.85rem 1.2rem;
+            border-top: 1px solid #EFE4D6;
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.82rem;
+            color: #64748B;
         }}
         </style>
         """,
