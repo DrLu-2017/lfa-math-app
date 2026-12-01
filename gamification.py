@@ -302,12 +302,21 @@ def inject_custom_css(theme_key: str = "nook"):
 
         .stApp {{
             background-color: {t['app_bg']};
+            color: #1F2937;
+        }}
+        header[data-testid="stHeader"] {{
+            background-color: transparent;
+        }}
+        .stApp [data-testid="stCaptionContainer"] p {{
+            color: #4B5563 !important;
         }}
         section[data-testid="stSidebar"] {{
             background-color: {t['sidebar_bg']};
             border-right: 2px solid {t['sidebar_border']};
+            color: #1F2937;
         }}
 
+        /* 按钮高对比度样式（兼容浅色/深色系统） */
         .stButton > button {{
             min-height: 48px;
             border-radius: 16px !important;
@@ -316,23 +325,43 @@ def inject_custom_css(theme_key: str = "nook"):
             border: 2px solid {t['tile_border']}55 !important;
             transition: transform 0.12s ease, box-shadow 0.12s ease;
         }}
+        .stButton > button[kind="secondary"] {{
+            background-color: #FFFDF7 !important;
+            color: #1F2937 !important;
+        }}
+        .stButton > button[kind="secondary"] p,
+        .stButton > button[kind="secondary"] span {{
+            color: #1F2937 !important;
+        }}
+        .stButton > button[kind="primary"] {{
+            background-color: {t['accent']} !important;
+            color: #FFFFFF !important;
+            border-color: {t['accent']} !important;
+        }}
+        .stButton > button[kind="primary"] p,
+        .stButton > button[kind="primary"] span {{
+            color: #FFFFFF !important;
+        }}
         .stButton > button:hover {{
             transform: translateY(-2px);
             box-shadow: 0 5px 14px rgba(15, 23, 42, 0.15);
         }}
 
+        /* 英雄横幅始终白字深底 */
         .lfa-hero {{
             background: {t['hero_grad']};
-            color: #FFFFFF;
+            color: #FFFFFF !important;
             padding: 1.3rem 1.5rem;
             border-radius: 22px;
             border: 3px solid {t['hero_border']};
             margin-bottom: 1rem;
             box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
         }}
+        .lfa-hero h2, .lfa-hero p, .lfa-hero strong {{
+            color: #FFFFFF !important;
+        }}
         .lfa-hero h2 {{
             margin: 0 0 0.25rem 0;
-            color: #FFFFFF !important;
             font-size: 1.55rem;
         }}
         .lfa-hero p {{
