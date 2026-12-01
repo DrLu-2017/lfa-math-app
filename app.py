@@ -83,6 +83,8 @@ with st.sidebar:
         col3.metric("🔥 Streak", f"{stats['streak']} j")
         col4.metric("💥 Combo", f"x{st.session_state.combo}")
 
+        if stats.get("pending_trades", 0) > 0:
+            st.success(f"🤝 Échange en attente ({stats['pending_trades']}) !" if is_fr else f"🤝 Tauschangebot ({stats['pending_trades']})!")
         if stats["unread_sos_replies"] > 0:
             st.success(f"💬 Réponse SOS ({stats['unread_sos_replies']}) !" if is_fr else f"💬 SOS-Antwort ({stats['unread_sos_replies']})!")
         if stats["active_missions"] > 0:

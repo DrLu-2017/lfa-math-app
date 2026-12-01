@@ -240,6 +240,38 @@ def init_db():
         _ensure_column(conn, "parent_missions", "family_id", "INTEGER NOT NULL DEFAULT 1")
         _ensure_column(conn, "parent_missions", "student_id", "INTEGER NOT NULL DEFAULT 0")
 
+        # 7. 家庭内部买卖市场 (Market Listings)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS market_listings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                family_id INTEGER NOT NULL,
+                seller_id INTEGER NOT NULL,
+                theme_key TEXT NOT NULL,
+                item_id TEXT NOT NULL,
+                price INTEGER NOT NULL,
+                status TEXT DEFAULT 'active',
+                buyer_id INTEGER DEFAULT 0,
+                created_at TEXT DEFAULT ''
+            )
+        """)
+
+        # 8. 家庭内部以物换物 / 交换请求 (Trade Offers)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS trade_offers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                family_id INTEGER NOT NULL,
+                from_student_id INTEGER NOT NULL,
+                to_student_id INTEGER NOT NULL,
+                offer_theme TEXT NOT NULL,
+                offer_item TEXT NOT NULL,
+                request_theme TEXT NOT NULL,
+                request_item TEXT NOT NULL,
+                bonus_coins INTEGER DEFAULT 0,
+                status TEXT DEFAULT 'pending',
+                created_at TEXT DEFAULT ''
+            )
+        """)
+
 
 # ==========================================
 # 家庭与多学生管理 (Family & Profiles)
@@ -403,6 +435,14 @@ def get_stats(student_id: int = 1) -> dict:
             "SELECT COUNT(*) FROM parent_missions WHERE family_id = ? AND (student_id = 0 OR student_id = ?) AND claimed = 0",
             (stu["family_id"], student_id),
         ).fetchone()[0]
+        pending_trades = conn.execute(
+            "SELECT COUNT(*) FROM trade_offers WHERE to_student_id = ? AND status = 'pending'",
+            (student_id,),
+        ).fetchone()[0]
+        market_count = conn.execute(
+            "SELECT COUNT(*) FROM market_listings WHERE family_id = ? AND status = 'active'",
+            (stu["family_id"],),
+        ).fetchone()[0]
 
     theme_key = stu["theme"] if "theme" in stu.keys() and stu["theme"] in THEMES else "nook"
     worlds = {}
@@ -450,6 +490,8 @@ def get_stats(student_id: int = 1) -> dict:
         "open_sos": open_sos,
         "unread_sos_replies": unread_sos_replies,
         "active_missions": active_missions,
+        "pending_trades": pending_trades,
+        "market_count": market_count,
     }
 
 
@@ -848,3 +890,380 @@ def claim_parent_mission(mission_id: int, student_id: int = 1) -> dict | None:
 def delete_parent_mission(mission_id: int):
     with get_conn() as conn:
         conn.execute("DELETE FROM parent_missions WHERE id = ?", (mission_id,))
+
+
+# ==========================================
+# 家庭内买卖市场 (Market)、物品交换 (Trade) 与排行榜 (Classement)
+# ==========================================
+def _load_specific_theme_world(row_dict: dict, target_theme: str) -> tuple[dict, list[str], list[str]]:
+    theme_key = target_theme if target_theme in THEMES else "nook"
+    worlds = {}
+    if row_dict.get("theme_worlds"):
+        try:
+            worlds = json.loads(row_dict["theme_worlds"])
+        except Exception:
+            worlds = {}
+
+    if theme_key in worlds:
+        raw_grid = worlds[theme_key].get("grid")
+        raw_inv = worlds[theme_key].get("inventory")
+    elif theme_key == "nook":
+        raw_grid = json.loads(row_dict["island_grid"]) if row_dict.get("island_grid") else list(DEFAULT_ISLAND_GRID)
+        raw_inv = json.loads(row_dict["inventory"]) if row_dict.get("inventory") else list(DEFAULT_INVENTORY)
+    else:
+        raw_grid = list(DEFAULT_GRID)
+        raw_inv = list(THEME_DEFAULT_INV)
+
+    grid, inv = normalize_grid_and_inv(theme_key, raw_grid, raw_inv)
+    return worlds, grid, inv
+
+
+def _save_specific_theme_world(conn, student_id: int, target_theme: str, worlds: dict, grid: list[str], inv: list[str]):
+    worlds[target_theme] = {"grid": grid, "inventory": inv}
+    if target_theme == "nook":
+        conn.execute(
+            "UPDATE students SET island_grid = ?, inventory = ?, theme_worlds = ? WHERE id = ?",
+            (json.dumps(grid), json.dumps(inv), json.dumps(worlds), student_id),
+        )
+    else:
+        conn.execute(
+            "UPDATE students SET theme_worlds = ? WHERE id = ?",
+            (json.dumps(worlds), student_id),
+        )
+
+
+def get_student_tradeable_items(student_id: int) -> list[tuple[str, str]]:
+    """返回该学生在所有主题下拥有的非初始(可交易/可出售)道具 [(theme_key, item_id), ...]"""
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT inventory, island_grid, theme_worlds FROM students WHERE id = ?",
+            (student_id,),
+        ).fetchone()
+    if not row:
+        return []
+    row_dict = dict(row)
+    owned = []
+    for tk, tm in THEMES.items():
+        _, _, inv = _load_specific_theme_world(row_dict, tk)
+        for item_id in inv:
+            if tm["items"].get(item_id, {}).get("price", 0) > 0:
+                owned.append((tk, item_id))
+    return owned
+
+
+def create_market_listing(student_id: int, theme_key: str, item_id: str, price: int) -> tuple[bool, str]:
+    if price < 1 or theme_key not in THEMES:
+        return False, "invalid_params"
+    item_meta = THEMES[theme_key]["items"].get(item_id)
+    if not item_meta or item_meta.get("price", 0) <= 0:
+        return False, "not_tradeable"
+
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT family_id, inventory, island_grid, theme_worlds FROM students WHERE id = ?",
+            (student_id,),
+        ).fetchone()
+        if not row:
+            return False, "not_found"
+        row_dict = dict(row)
+        worlds, grid, inv = _load_specific_theme_world(row_dict, theme_key)
+        if item_id not in inv:
+            return False, "not_owned"
+
+        # 托管上架：从卖家库存与格子中暂时移除
+        inv = [x for x in inv if x != item_id]
+        grid = ["empty" if x == item_id else x for x in grid]
+        _save_specific_theme_world(conn, student_id, theme_key, worlds, grid, inv)
+
+        conn.execute(
+            """
+            INSERT INTO market_listings (family_id, seller_id, theme_key, item_id, price, status, created_at)
+            VALUES (?, ?, ?, ?, ?, 'active', ?)
+            """,
+            (row_dict["family_id"], student_id, theme_key, item_id, int(price), datetime.now().strftime("%Y-%m-%d %H:%M")),
+        )
+    return True, "ok"
+
+
+def get_market_listings(family_id: int, status: str = "active") -> list[dict]:
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            """
+            SELECT l.*, s.username AS seller_name, s.avatar AS seller_avatar
+            FROM market_listings l
+            LEFT JOIN students s ON l.seller_id = s.id
+            WHERE l.family_id = ? AND l.status = ?
+            ORDER BY l.id DESC
+            """,
+            (family_id, status),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def cancel_market_listing(listing_id: int, student_id: int) -> tuple[bool, str]:
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        listing = conn.execute(
+            "SELECT * FROM market_listings WHERE id = ? AND seller_id = ? AND status = 'active'",
+            (listing_id, student_id),
+        ).fetchone()
+        if not listing:
+            return False, "not_found"
+
+        row = conn.execute(
+            "SELECT inventory, island_grid, theme_worlds FROM students WHERE id = ?",
+            (student_id,),
+        ).fetchone()
+        worlds, grid, inv = _load_specific_theme_world(dict(row), listing["theme_key"])
+        if listing["item_id"] not in inv:
+            inv.append(listing["item_id"])
+            if "empty" in grid:
+                grid[grid.index("empty")] = listing["item_id"]
+        _save_specific_theme_world(conn, student_id, listing["theme_key"], worlds, grid, inv)
+        conn.execute("UPDATE market_listings SET status = 'cancelled' WHERE id = ?", (listing_id,))
+    return True, "ok"
+
+
+def buy_market_listing(listing_id: int, buyer_id: int) -> tuple[bool, str]:
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        listing = conn.execute(
+            "SELECT * FROM market_listings WHERE id = ? AND status = 'active'",
+            (listing_id,),
+        ).fetchone()
+        if not listing:
+            return False, "not_available"
+        if listing["seller_id"] == buyer_id:
+            return False, "own_listing"
+
+        buyer = conn.execute(
+            "SELECT family_id, coins, inventory, island_grid, theme_worlds FROM students WHERE id = ?",
+            (buyer_id,),
+        ).fetchone()
+        seller = conn.execute(
+            "SELECT id, coins FROM students WHERE id = ?",
+            (listing["seller_id"],),
+        ).fetchone()
+        if not buyer or not seller or buyer["family_id"] != listing["family_id"]:
+            return False, "invalid_family"
+
+        buyer_coins = buyer["coins"] or 0
+        price = listing["price"]
+        if buyer_coins < price:
+            return False, "not_enough_coins"
+
+        worlds, grid, inv = _load_specific_theme_world(dict(buyer), listing["theme_key"])
+        if listing["item_id"] in inv:
+            return False, "already_owned"
+
+        inv.append(listing["item_id"])
+        if "empty" in grid:
+            grid[grid.index("empty")] = listing["item_id"]
+        _save_specific_theme_world(conn, buyer_id, listing["theme_key"], worlds, grid, inv)
+
+        conn.execute("UPDATE students SET coins = ? WHERE id = ?", (buyer_coins - price, buyer_id))
+        conn.execute("UPDATE students SET coins = coins + ? WHERE id = ?", (price, seller["id"]))
+        conn.execute(
+            "UPDATE market_listings SET status = 'sold', buyer_id = ? WHERE id = ?",
+            (buyer_id, listing_id),
+        )
+    return True, "ok"
+
+
+def create_trade_offer(
+    from_sid: int,
+    to_sid: int,
+    offer_theme: str,
+    offer_item: str,
+    request_theme: str,
+    request_item: str,
+    bonus_coins: int = 0,
+) -> tuple[bool, str]:
+    if from_sid == to_sid or bonus_coins < 0:
+        return False, "invalid_params"
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        sender = conn.execute(
+            "SELECT family_id, coins, inventory, island_grid, theme_worlds FROM students WHERE id = ?",
+            (from_sid,),
+        ).fetchone()
+        receiver = conn.execute(
+            "SELECT family_id, inventory, island_grid, theme_worlds FROM students WHERE id = ?",
+            (to_sid,),
+        ).fetchone()
+        if not sender or not receiver or sender["family_id"] != receiver["family_id"]:
+            return False, "invalid_family"
+        if (sender["coins"] or 0) < bonus_coins:
+            return False, "not_enough_coins"
+
+        _, _, s_inv = _load_specific_theme_world(dict(sender), offer_theme)
+        _, _, r_inv = _load_specific_theme_world(dict(receiver), request_theme)
+        if offer_item not in s_inv or request_item not in r_inv:
+            return False, "item_missing"
+
+        conn.execute(
+            """
+            INSERT INTO trade_offers (
+                family_id, from_student_id, to_student_id,
+                offer_theme, offer_item, request_theme, request_item,
+                bonus_coins, status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+            """,
+            (
+                sender["family_id"], from_sid, to_sid,
+                offer_theme, offer_item, request_theme, request_item,
+                int(bonus_coins), datetime.now().strftime("%Y-%m-%d %H:%M"),
+            ),
+        )
+    return True, "ok"
+
+
+def get_trade_offers(student_id: int) -> list[dict]:
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            """
+            SELECT t.*,
+                   sf.username AS from_name, sf.avatar AS from_avatar,
+                   st.username AS to_name, st.avatar AS to_avatar
+            FROM trade_offers t
+            LEFT JOIN students sf ON t.from_student_id = sf.id
+            LEFT JOIN students st ON t.to_student_id = st.id
+            WHERE (t.from_student_id = ? OR t.to_student_id = ?)
+            ORDER BY t.id DESC LIMIT 25
+            """,
+            (student_id, student_id),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def respond_trade_offer(trade_id: int, actor_id: int, action: str) -> tuple[bool, str]:
+    """action: 'accept' | 'decline' | 'cancel'"""
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        t = conn.execute(
+            "SELECT * FROM trade_offers WHERE id = ? AND status = 'pending'",
+            (trade_id,),
+        ).fetchone()
+        if not t:
+            return False, "not_found"
+
+        if action == "cancel":
+            if t["from_student_id"] != actor_id:
+                return False, "unauthorized"
+            conn.execute("UPDATE trade_offers SET status = 'cancelled' WHERE id = ?", (trade_id,))
+            return True, "cancelled"
+
+        if t["to_student_id"] != actor_id:
+            return False, "unauthorized"
+
+        if action == "decline":
+            conn.execute("UPDATE trade_offers SET status = 'declined' WHERE id = ?", (trade_id,))
+            return True, "declined"
+
+        if action != "accept":
+            return False, "invalid_action"
+
+        sender = conn.execute("SELECT * FROM students WHERE id = ?", (t["from_student_id"],)).fetchone()
+        receiver = conn.execute("SELECT * FROM students WHERE id = ?", (t["to_student_id"],)).fetchone()
+        if not sender or not receiver:
+            return False, "not_found"
+        s_dict, r_dict = dict(sender), dict(receiver)
+
+        bonus = t["bonus_coins"] or 0
+        if (s_dict["coins"] or 0) < bonus:
+            return False, "sender_no_coins"
+
+        # 加载双方涉及的道具库存
+        s_worlds_off, s_grid_off, s_inv_off = _load_specific_theme_world(s_dict, t["offer_theme"])
+        r_worlds_req, r_grid_req, r_inv_req = _load_specific_theme_world(r_dict, t["request_theme"])
+        if t["offer_item"] not in s_inv_off or t["request_item"] not in r_inv_req:
+            return False, "item_no_longer_owned"
+
+        # 检查接收方是否已拥有对应道具
+        r_worlds_off, r_grid_off, r_inv_off = _load_specific_theme_world(r_dict, t["offer_theme"])
+        s_worlds_req, s_grid_req, s_inv_req = _load_specific_theme_world(s_dict, t["request_theme"])
+        if t["offer_item"] in r_inv_off or t["request_item"] in s_inv_req:
+            return False, "already_owned"
+
+        # 1) 发起方移除 offer_item，获得 request_item
+        s_inv_off = [x for x in s_inv_off if x != t["offer_item"]]
+        s_grid_off = ["empty" if x == t["offer_item"] else x for x in s_grid_off]
+        _save_specific_theme_world(conn, s_dict["id"], t["offer_theme"], s_worlds_off, s_grid_off, s_inv_off)
+
+        # 若同主题，重新读取更新后的 worlds 避免覆盖
+        if t["offer_theme"] == t["request_theme"]:
+            s_worlds_req, s_grid_req, s_inv_req = s_worlds_off, s_grid_off, s_inv_off
+        s_inv_req.append(t["request_item"])
+        if "empty" in s_grid_req:
+            s_grid_req[s_grid_req.index("empty")] = t["request_item"]
+        _save_specific_theme_world(conn, s_dict["id"], t["request_theme"], s_worlds_req, s_grid_req, s_inv_req)
+
+        # 2) 接收方移除 request_item，获得 offer_item
+        r_inv_req = [x for x in r_inv_req if x != t["request_item"]]
+        r_grid_req = ["empty" if x == t["request_item"] else x for x in r_grid_req]
+        _save_specific_theme_world(conn, r_dict["id"], t["request_theme"], r_worlds_req, r_grid_req, r_inv_req)
+
+        if t["offer_theme"] == t["request_theme"]:
+            r_worlds_off, r_grid_off, r_inv_off = r_worlds_req, r_grid_req, r_inv_req
+        r_inv_off.append(t["offer_item"])
+        if "empty" in r_grid_off:
+            r_grid_off[r_grid_off.index("empty")] = t["offer_item"]
+        _save_specific_theme_world(conn, r_dict["id"], t["offer_theme"], r_worlds_off, r_grid_off, r_inv_off)
+
+        # 3) 转移附加金币
+        if bonus > 0:
+            conn.execute("UPDATE students SET coins = coins - ? WHERE id = ?", (bonus, s_dict["id"]))
+            conn.execute("UPDATE students SET coins = coins + ? WHERE id = ?", (bonus, r_dict["id"]))
+
+        conn.execute("UPDATE trade_offers SET status = 'accepted' WHERE id = ?", (trade_id,))
+    return True, "accepted"
+
+
+def get_family_leaderboard(family_id: int) -> list[dict]:
+    """返回家庭内所有孩子的综合排行榜（按 XP 降序，其次答对题数、代币数）"""
+    from themes import compute_world_stars
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        students = conn.execute("SELECT * FROM students WHERE family_id = ?", (family_id,)).fetchall()
+        prog_rows = conn.execute(
+            """
+            SELECT student_id, COALESCE(SUM(correct_count), 0) AS total_correct,
+                   COALESCE(SUM(attempt_count), 0) AS total_attempts
+            FROM topic_progress
+            GROUP BY student_id
+            """
+        ).fetchall()
+    prog_map = {r["student_id"]: dict(r) for r in prog_rows}
+
+    board = []
+    for stu in students:
+        s_dict = dict(stu)
+        tk = s_dict.get("theme") if s_dict.get("theme") in THEMES else "nook"
+        _, _, inv = _load_specific_theme_world(s_dict, tk)
+        stars = compute_world_stars(tk, inv)
+        p = prog_map.get(s_dict["id"], {"total_correct": 0, "total_attempts": 0})
+        board.append(
+            {
+                "student_id": s_dict["id"],
+                "username": s_dict["username"],
+                "avatar": s_dict["avatar"],
+                "theme": tk,
+                "xp": s_dict["xp"] or 0,
+                "coins": s_dict["coins"] or 0,
+                "streak": s_dict["streak"] or 0,
+                "best_combo": s_dict["best_combo"] or 0,
+                "blitz_best": s_dict["blitz_best"] or 0,
+                "stars": stars,
+                "total_correct": p["total_correct"],
+                "total_attempts": p["total_attempts"],
+            }
+        )
+
+    board.sort(key=lambda x: (x["xp"], x["total_correct"], x["coins"]), reverse=True)
+    for idx, entry in enumerate(board):
+        entry["rank"] = idx + 1
+    return board

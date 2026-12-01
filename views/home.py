@@ -9,6 +9,7 @@ from db import (
     claim_parent_mission,
     get_help_requests,
     mark_sos_replies_seen,
+    get_family_leaderboard,
 )
 from curriculum import GLOSSARY, TOPICS
 from gamification import (
@@ -60,6 +61,23 @@ st.markdown(
     ),
     unsafe_allow_html=True,
 )
+
+# 3. 家庭排行榜速览 & 交换提醒
+board = get_family_leaderboard(stats["family_id"])
+if len(board) > 1:
+    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+    rank_pills = " &nbsp;·&nbsp; ".join(
+        f"{medals.get(e['rank'], '🏅')} #{e['rank']} {e['avatar']} **{e['username']}** (`{e['xp']} XP`)"
+        for e in board[:4]
+    )
+    st.info(f"🏆 **{'Classement familial' if is_fr else 'Familien-Rangliste'}** : {rank_pills}")
+
+if stats.get("pending_trades", 0) > 0:
+    st.success(
+        f"🤝 Tu as **{stats['pending_trades']} proposition(s) d'échange** en attente dans **{t_meta['world_FR']} & {t_meta['shop_FR']}** !"
+        if is_fr
+        else f"🤝 Du hast **{stats['pending_trades']} Tauschangebot(e)** im Laden-Tab!"
+    )
 
 # 4. 家长回复的 SOS 通知区
 resolved_sos = [r for r in get_help_requests(status="resolved", student_id=sid) if r["student_seen"] == 0]
