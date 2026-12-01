@@ -611,11 +611,23 @@ def add_xp(points: int, coins: int = 0, student_id: int = 1):
             else:
                 streak = 1
 
-        auto_coins = coins if coins > 0 else max(1, points // 10) if points > 0 else 0
+        auto_coins = coins if coins != 0 else (max(1, points // 10) if points > 0 else 0)
+        new_coins = max(0, cur_coins + auto_coins)
         conn.execute(
             "UPDATE students SET xp = ?, streak = ?, last_active = ?, coins = ? WHERE id = ?",
-            (xp + points, streak, today, cur_coins + auto_coins, student_id),
+            (xp + points, streak, today, new_coins, student_id),
         )
+
+
+def spend_coins(student_id: int, amount: int) -> bool:
+    if amount <= 0:
+        return True
+    with get_conn() as conn:
+        row = conn.execute("SELECT coins FROM students WHERE id = ?", (student_id,)).fetchone()
+        if not row or (row[0] or 0) < amount:
+            return False
+        conn.execute("UPDATE students SET coins = coins - ? WHERE id = ?", (amount, student_id))
+    return True
 
 
 def record_fun_math_solved(student_id: int = 1):

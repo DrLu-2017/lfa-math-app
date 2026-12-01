@@ -176,6 +176,9 @@ def _node_status(node_id: str, idx_global: int) -> tuple[str, str, int]:
 
 
 def _launch_node(node: dict):
+    if node["id"] == "frac_boss":
+        st.switch_page("views/boss_battle.py")
+        return
     st.session_state.selected_topic = node["topic"]
     st.session_state.selected_subskill = node["id"]
     st.session_state.selected_subskill_label = f"{node['icon']} {node[lang]}"
