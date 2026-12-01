@@ -420,10 +420,7 @@ def main() -> None:
             type="primary",
             use_container_width=True,
         ):
-            _launch_sanctuary(
-                "pct_atrium",
-                "L'Atrium des Moitiés & Quarts (50% & 25%)" if is_fr else "Atrium: 50%, 25%, 75%",
-            )
+            st.switch_page("views/atrium_game.py")
 
         st.markdown("<div style='height:0.55rem;'></div>", unsafe_allow_html=True)
 
@@ -654,10 +651,7 @@ def main() -> None:
             type="primary",
             use_container_width=True,
         ):
-            _launch_sanctuary(
-                "pct_atrium",
-                "L'Atrium des Moitiés & Quarts (50% & 25%)" if is_fr else "Atrium: 50%, 25%, 75%",
-            )
+            st.switch_page("views/atrium_game.py")
 
 
 main()
