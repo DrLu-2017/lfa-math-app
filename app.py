@@ -1,3 +1,4 @@
+from datetime import datetime
 import streamlit as st
 from db import init_db, get_families, get_students_in_family, get_stats
 from gamification import inject_custom_css, get_level_info
@@ -47,6 +48,29 @@ if st.session_state.auth_role == "student" and not stats["onboarded"]:
 active_theme = stats.get("theme", "nook") if st.session_state.auth_role == "student" else "nook"
 inject_custom_css(active_theme)
 t_meta = get_theme_meta(active_theme)
+
+# ==========================================
+# 2.5 家长暂停岛屿 / 夜间宵禁检查
+# ==========================================
+if st.session_state.auth_role == "student":
+    now_hhmm = datetime.now().strftime("%H:%M")
+    is_curfew_now = stats.get("curfew_enabled") and (now_hhmm >= stats.get("curfew_hour", "20:30") or now_hhmm < "06:30")
+    if stats.get("island_paused") or is_curfew_now:
+        with st.container(border=True):
+            if stats.get("island_paused"):
+                st.markdown(
+                    f"## ⏸️ {'Pause demandée par Papa & Maman' if is_fr else 'Pause durch die Eltern'}\n"
+                    f"{'Ton île est momentanément en pause. Repose-toi bien ou demande aux parents dans l\'Espace Parent !' if is_fr else 'Deine Insel macht gerade eine Pause!'}"
+                )
+            else:
+                st.markdown(
+                    f"## 🌙 {'Couvre-feu Numérique' if is_fr else 'Nachtruhe aktiv'} ({stats.get('curfew_hour')})\n"
+                    f"{'Bonne nuit ! L\'île se repose jusqu\'à demain matin 06h30.' if is_fr else 'Gute Nacht! Deine Insel schläft bis morgen früh.'}"
+                )
+            if st.button("← " + ("Retour au Portail Familial" if is_fr else "Zurück zum Familien-Portal"), type="primary"):
+                st.session_state.auth_role = None
+                st.rerun()
+        st.stop()
 
 # ==========================================
 # 3. 已登录后的侧边栏面板

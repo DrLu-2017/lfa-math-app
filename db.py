@@ -1,8 +1,10 @@
 from __future__ import annotations
 from contextlib import contextmanager
+import csv
+import io
 import json
 import sqlite3
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from themes import THEMES, DEFAULT_GRID, DEFAULT_INVENTORY as THEME_DEFAULT_INV, normalize_grid_and_inv
 
 DB_PATH = "lfa_math.db"
@@ -74,6 +76,12 @@ def init_db():
                 theme_worlds TEXT DEFAULT '{}',
                 onboarded INTEGER DEFAULT 0,
                 child_pin TEXT DEFAULT '',
+                screen_limit_min INTEGER DEFAULT 35,
+                screen_mode TEXT DEFAULT 'standard',
+                island_paused INTEGER DEFAULT 0,
+                incentive_mode INTEGER DEFAULT 1,
+                curfew_enabled INTEGER DEFAULT 0,
+                curfew_hour TEXT DEFAULT '20:30',
                 created_at TEXT DEFAULT ''
             )
         """)
@@ -81,6 +89,12 @@ def init_db():
         _ensure_column(conn, "students", "theme_worlds", "TEXT DEFAULT '{}'")
         _ensure_column(conn, "students", "onboarded", "INTEGER DEFAULT 0")
         _ensure_column(conn, "students", "child_pin", "TEXT DEFAULT ''")
+        _ensure_column(conn, "students", "screen_limit_min", "INTEGER DEFAULT 35")
+        _ensure_column(conn, "students", "screen_mode", "TEXT DEFAULT 'standard'")
+        _ensure_column(conn, "students", "island_paused", "INTEGER DEFAULT 0")
+        _ensure_column(conn, "students", "incentive_mode", "INTEGER DEFAULT 1")
+        _ensure_column(conn, "students", "curfew_enabled", "INTEGER DEFAULT 0")
+        _ensure_column(conn, "students", "curfew_hour", "TEXT DEFAULT '20:30'")
         # 若已有历史活跃数据(xp > 0)，自动标记已完成初次引导，新账号则保留 onboarded=0
         conn.execute("UPDATE students SET onboarded = 1 WHERE xp > 0 AND onboarded = 0")
 
@@ -268,6 +282,21 @@ def init_db():
                 request_item TEXT NOT NULL,
                 bonus_coins INTEGER DEFAULT 0,
                 status TEXT DEFAULT 'pending',
+                created_at TEXT DEFAULT ''
+            )
+        """)
+
+        # 9. 学习活动日志 (Activity Log，用于家长周报与 7 天柱状图)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS activity_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_id INTEGER NOT NULL DEFAULT 1,
+                activity_type TEXT DEFAULT 'practice',
+                topic TEXT DEFAULT '',
+                title TEXT DEFAULT '',
+                detail TEXT DEFAULT '',
+                minutes INTEGER DEFAULT 2,
+                log_date TEXT DEFAULT '',
                 created_at TEXT DEFAULT ''
             )
         """)
@@ -475,6 +504,12 @@ def get_stats(student_id: int = 1) -> dict:
         "theme": theme_key,
         "onboarded": bool(stu["onboarded"]) if "onboarded" in stu.keys() else False,
         "child_pin": (stu["child_pin"] or "") if "child_pin" in stu.keys() else "",
+        "screen_limit_min": (stu["screen_limit_min"] or 35) if "screen_limit_min" in stu.keys() else 35,
+        "screen_mode": (stu["screen_mode"] or "standard") if "screen_mode" in stu.keys() else "standard",
+        "island_paused": bool(stu["island_paused"]) if "island_paused" in stu.keys() else False,
+        "incentive_mode": bool(stu["incentive_mode"]) if "incentive_mode" in stu.keys() else True,
+        "curfew_enabled": bool(stu["curfew_enabled"]) if "curfew_enabled" in stu.keys() else False,
+        "curfew_hour": (stu["curfew_hour"] or "20:30") if "curfew_hour" in stu.keys() else "20:30",
         "xp": stu["xp"] or 0,
         "coins": stu["coins"] or 0,
         "streak": stu["streak"] or 0,
@@ -572,9 +607,18 @@ def add_xp(points: int, coins: int = 0, student_id: int = 1):
 
 
 def record_fun_math_solved(student_id: int = 1):
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    today_str = date.today().isoformat()
     with get_conn() as conn:
         _refresh_daily_if_needed(conn, student_id)
         conn.execute("UPDATE students SET daily_fun = daily_fun + 1 WHERE id = ?", (student_id,))
+        conn.execute(
+            """
+            INSERT INTO activity_log (student_id, activity_type, topic, title, detail, minutes, log_date, created_at)
+            VALUES (?, 'fun_math', 'n6_algebre', 'Défi Maths Magiques & Kangourou', 'Énigme résolue (+15 XP)', 4, ?, ?)
+            """,
+            (student_id, today_str, now_str),
+        )
 
 
 def claim_daily_chest(student_id: int = 1) -> bool:
@@ -642,6 +686,21 @@ def record_topic_attempt(topic: str, is_correct: bool, student_id: int = 1):
                 """,
                 (family_id, student_id, topic),
             )
+        conn.execute(
+            """
+            INSERT INTO activity_log (student_id, activity_type, topic, title, detail, minutes, log_date, created_at)
+            VALUES (?, 'practice', ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                student_id,
+                topic,
+                f"Exercice · {topic}",
+                "Réponse juste (+XP)" if is_correct else "Tentative enregistrée (Carnet d'erreurs)",
+                2 if is_correct else 1,
+                date.today().isoformat(),
+                datetime.now().strftime("%Y-%m-%d %H:%M"),
+            ),
+        )
 
 
 def get_topic_progress(student_id: int = 1) -> dict:
@@ -1267,3 +1326,120 @@ def get_family_leaderboard(family_id: int) -> list[dict]:
     for idx, entry in enumerate(board):
         entry["rank"] = idx + 1
     return board
+
+
+# ==========================================
+# 家长屏幕时间管控与周报日志 (Screen Time & Activity Log)
+# ==========================================
+def update_screen_controls(
+    student_id: int,
+    screen_limit_min: int | None = None,
+    screen_mode: str | None = None,
+    island_paused: bool | None = None,
+    incentive_mode: bool | None = None,
+    curfew_enabled: bool | None = None,
+    curfew_hour: str | None = None,
+):
+    updates = []
+    params = []
+    if screen_limit_min is not None:
+        updates.append("screen_limit_min = ?")
+        params.append(max(10, min(120, int(screen_limit_min))))
+    if screen_mode is not None:
+        updates.append("screen_mode = ?")
+        params.append(screen_mode)
+    if island_paused is not None:
+        updates.append("island_paused = ?")
+        params.append(1 if island_paused else 0)
+    if incentive_mode is not None:
+        updates.append("incentive_mode = ?")
+        params.append(1 if incentive_mode else 0)
+    if curfew_enabled is not None:
+        updates.append("curfew_enabled = ?")
+        params.append(1 if curfew_enabled else 0)
+    if curfew_hour is not None:
+        updates.append("curfew_hour = ?")
+        params.append(curfew_hour.strip()[:5] or "20:30")
+
+    if not updates:
+        return
+    params.append(student_id)
+    with get_conn() as conn:
+        conn.execute(f"UPDATE students SET {', '.join(updates)} WHERE id = ?", tuple(params))
+
+
+def log_activity(student_id: int, activity_type: str, topic: str, title: str, detail: str, minutes: int = 2):
+    with get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO activity_log (student_id, activity_type, topic, title, detail, minutes, log_date, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                student_id,
+                activity_type,
+                topic,
+                title,
+                detail,
+                max(1, int(minutes)),
+                date.today().isoformat(),
+                datetime.now().strftime("%Y-%m-%d %H:%M"),
+            ),
+        )
+
+
+def get_recent_activity(student_id: int, limit: int = 12) -> list[dict]:
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT * FROM activity_log WHERE student_id = ? ORDER BY id DESC LIMIT ?",
+            (student_id, limit),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_weekly_activity(student_id: int) -> list[dict]:
+    """返回最近7天（含今天）每天的学习分钟数与题数"""
+    today = date.today()
+    days = [(today - timedelta(days=offset)).isoformat() for offset in range(6, -1, -1)]
+    day_names = ["L", "M", "M", "J", "V", "S", "D"]
+    with get_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT log_date, COALESCE(SUM(minutes), 0) AS mins, COUNT(*) AS cnt
+            FROM activity_log
+            WHERE student_id = ? AND log_date >= ?
+            GROUP BY log_date
+            """,
+            (student_id, days[0]),
+        ).fetchall()
+    by_day = {r[0]: {"mins": r[1], "count": r[2]} for r in rows}
+    out = []
+    for d_str in days:
+        d_obj = date.fromisoformat(d_str)
+        info = by_day.get(d_str, {"mins": 0, "count": 0})
+        out.append(
+            {
+                "date": d_str,
+                "label": day_names[d_obj.weekday()],
+                "minutes": info["mins"],
+                "count": info["count"],
+            }
+        )
+    return out
+
+
+def export_student_activity_csv(student_id: int) -> str:
+    """导出学生详细学习活动与章节进度 CSV 字符串"""
+    with get_conn() as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            "SELECT created_at, activity_type, topic, title, detail, minutes FROM activity_log WHERE student_id = ? ORDER BY id DESC",
+            (student_id,),
+        ).fetchall()
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["Date", "Type", "Chapitre", "Activite", "Detail", "Duree_min"])
+    for r in rows:
+        writer.writerow([r["created_at"], r["activity_type"], r["topic"], r["title"], r["detail"], r["minutes"]])
+    return buf.getvalue()
