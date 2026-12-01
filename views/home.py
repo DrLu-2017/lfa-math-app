@@ -4,8 +4,6 @@ from db import (
     get_stats,
     get_topic_progress,
     add_xp,
-    update_profile,
-    set_student_theme,
     claim_daily_chest,
     get_parent_missions,
     claim_parent_mission,
@@ -14,13 +12,12 @@ from db import (
 )
 from curriculum import GLOSSARY, TOPICS
 from gamification import (
-    AVATARS,
     get_level_info,
     get_badges,
     render_island_html,
     get_villager_greeting,
 )
-from themes import THEMES, get_theme_meta
+from themes import get_theme_meta
 
 sid = st.session_state.get("active_student_id", 1)
 lang = st.session_state.lang
@@ -45,25 +42,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# 2. 快速切换 5 大世界主题条
-theme_keys = list(THEMES.keys())
-t_cols = st.columns(5)
-for idx, tk in enumerate(theme_keys):
-    tm = THEMES[tk]
-    is_cur = tk == theme_key
-    short_lbl = tm[lang].split("(")[0].strip()
-    with t_cols[idx]:
-        if st.button(
-            f"{tm['icon']} {short_lbl}",
-            key=f"home_theme_{sid}_{tk}",
-            type="primary" if is_cur else "secondary",
-            use_container_width=True,
-        ):
-            if not is_cur:
-                set_student_theme(sid, tk)
-                st.rerun()
-
-# 3. 主题同伴问候 + 实时基地全景图
+# 2. 主题同伴问候 + 实时基地全景图
 speaker, quote = get_villager_greeting(stats["inventory"], lang, theme_key)
 st.markdown(
     f'<div class="lfa-villager-bubble">💬 <strong>{speaker}</strong> : « {quote} »</div>',
@@ -81,21 +60,6 @@ st.markdown(
     ),
     unsafe_allow_html=True,
 )
-
-# 修改当前学生户名与头像
-with st.expander("✏️ " + ("Modifier mon pseudo & mon avatar" if is_fr else "Benutzername & Avatar ändern"), expanded=False):
-    p_col1, p_col2, p_col3 = st.columns([2, 2, 1])
-    with p_col1:
-        new_name = st.text_input("Mon pseudo / Mein Name", value=stats["username"], max_chars=24, key=f"name_{sid}")
-    with p_col2:
-        cur_idx = AVATARS.index(stats["avatar"]) if stats["avatar"] in AVATARS else 0
-        new_av = st.selectbox("Avatar", options=AVATARS, index=cur_idx, key=f"av_{sid}")
-    with p_col3:
-        st.write("")
-        if st.button("💾 Enregistrer" if is_fr else "💾 Speichern", type="primary", use_container_width=True):
-            update_profile(new_name, new_av, student_id=sid)
-            st.toast("✅ Profil mis à jour !" if is_fr else "✅ Profil gespeichert!")
-            st.rerun()
 
 # 4. 家长回复的 SOS 通知区
 resolved_sos = [r for r in get_help_requests(status="resolved", student_id=sid) if r["student_seen"] == 0]

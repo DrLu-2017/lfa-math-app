@@ -53,15 +53,7 @@ t_meta = get_theme_meta(active_theme)
 # ==========================================
 with st.sidebar:
     st.markdown(f"## {t_meta['icon']} {stats['island_name']}")
-    st.caption(f"🏡 {stats['family_name']}")
-
-    st.session_state.lang = st.radio(
-        "Langue / Sprache",
-        options=["FR", "DE"],
-        horizontal=True,
-        index=0 if st.session_state.lang == "FR" else 1,
-    )
-    is_fr = st.session_state.lang == "FR"
+    st.caption(f"🏡 {stats['family_name']} · 🌐 {st.session_state.lang}")
     st.divider()
 
     if st.session_state.auth_role == "student":
@@ -126,13 +118,14 @@ else:
     shop_title = t_meta["shop_FR"] if is_fr else t_meta["shop_DE"]
     pages = [
         st.Page("views/home.py", title=f"{world_title} & Quêtes" if is_fr else f"{world_title} & Quests", icon=t_meta["icon"]),
-        st.Page("views/island.py", title=f"Thèmes & {shop_title}" if is_fr else f"Themen & {shop_title}", icon="🎨"),
+        st.Page("views/island.py", title=f"{world_title} & {shop_title}", icon="🛍️"),
         st.Page("views/practice.py", title="Entraînement" if is_fr else "Übung", icon="🎯"),
         st.Page("views/fun_math.py", title="Maths Magiques & Kangourou" if is_fr else "Mathe-Magie & Rätsel", icon="🎪"),
         st.Page("views/preview.py", title="Labo & Méthodes" if is_fr else "Labor & Methoden", icon="🧪"),
         st.Page("views/blitz.py", title="Défi Blitz 60s" if is_fr else "Blitz-Duell 60s", icon="⚡"),
         st.Page("views/exam.py", title="Sommatif /20" if is_fr else "Klassenarbeit /20", icon="📝"),
         st.Page("views/mistakes.py", title="Carnet d'erreurs" if is_fr else "Fehlerheft", icon="🔁"),
+        st.Page("views/settings.py", title="Paramètres" if is_fr else "Einstellungen", icon="⚙️"),
     ]
 
 nav = st.navigation(pages)

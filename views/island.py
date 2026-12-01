@@ -1,6 +1,6 @@
 import streamlit as st
-from db import get_stats, get_students_in_family, buy_island_item, set_island_slot, set_student_theme
-from themes import THEMES, get_theme_meta, render_world_html, compute_world_stars
+from db import get_stats, get_students_in_family, buy_island_item, set_island_slot
+from themes import get_theme_meta, render_world_html, compute_world_stars
 
 sid = st.session_state.get("active_student_id", 1)
 lang = st.session_state.lang
@@ -13,37 +13,17 @@ cur_icon = t_meta["currency_icon"]
 cur_name = t_meta["currency_FR"] if is_fr else t_meta["currency_DE"]
 
 st.header(
-    f"🎨 Univers & {t_meta['shop_FR']}"
+    f"{t_meta['icon']} {t_meta['world_FR']} & {t_meta['shop_FR']}"
     if is_fr
-    else f"🎨 Themenwelten & {t_meta['shop_DE']}"
+    else f"{t_meta['icon']} {t_meta['world_DE']} & {t_meta['shop_DE']}"
 )
 st.caption(
-    f"Change de thème à tout moment ! Ton solde de **{stats['coins']} {cur_icon} ({cur_name})** est conservé entre tous les mondes."
+    f"Gagne des {cur_name} ({cur_icon}) en faisant des maths pour agrandir ta base ! Solde : **{stats['coins']} {cur_icon}** (pour changer de thème, rends-toi dans **⚙️ Paramètres**)."
     if is_fr
-    else f"Wechsle jederzeit die Welt! Dein Guthaben von **{stats['coins']} {cur_icon} ({cur_name})** bleibt erhalten."
+    else f"Verdiene {cur_name} ({cur_icon}) für deine Basis! Guthaben: **{stats['coins']} {cur_icon}** (Thema wechseln unter **⚙️ Einstellungen**)."
 )
 
-# 1. 五大养成主题世界选择器
-with st.expander("🌍 " + ("Choisir mon thème d'aventure (5 mondes)" if is_fr else "Abenteuer-Thema wählen (5 Welten)"), expanded=True):
-    t_cols = st.columns(5)
-    for idx, (tk, tm) in enumerate(THEMES.items()):
-        is_active = tk == theme_key
-        with t_cols[idx]:
-            with st.container(border=True):
-                st.markdown(f"### {tm['icon']}")
-                st.markdown(f"**{tm[lang]}**")
-                st.caption(tm[f"desc_{lang}"])
-                if st.button(
-                    ("✅ Actif" if is_fr else "✅ Aktiv") if is_active else ("Choisir" if is_fr else "Wählen"),
-                    key=f"pick_theme_{sid}_{tk}",
-                    type="primary" if is_active else "secondary",
-                    use_container_width=True,
-                ):
-                    set_student_theme(sid, tk)
-                    st.toast(f"{tm['icon']} {tm[lang]} !")
-                    st.rerun()
-
-# 2. 当前主题世界全景展示
+# 1. 当前主题世界全景展示
 world_label = f"{stats['island_name']} · {t_meta['world_FR'] if is_fr else t_meta['world_DE']}"
 st.markdown(
     render_world_html(
