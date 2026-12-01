@@ -7,6 +7,7 @@ from db import (
     get_stats,
     log_mistake,
     record_topic_attempt,
+    record_skill_attempt,
     get_topic_progress,
     update_best_combo,
     create_help_request,
@@ -36,6 +37,8 @@ if "combo" not in st.session_state:
     st.session_state.combo = 0
 
 topic_key = st.session_state.selected_topic
+active_subskill = st.session_state.get("selected_subskill")
+active_subskill_lbl = st.session_state.get("selected_subskill_label")
 progress_map = get_topic_progress(sid)
 cur_correct = progress_map.get(topic_key, {"correct": 0})["correct"]
 dom_badge = DOMAINS[TOPICS[topic_key]["domain"]]["badge"]
@@ -48,12 +51,18 @@ combo_html = (
     if st.session_state.combo >= 2
     else '<span class="lfa-pill lfa-pill-amber">🎯 Entraînement actif</span>'
 )
+subskill_pill = (
+    f'<span class="lfa-pill lfa-pill-amber">{active_subskill_lbl}</span>'
+    if active_subskill and active_subskill_lbl
+    else ""
+)
 st.markdown(
     f"""
     <div class="lfa-mission-bar">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             <span class="lfa-pill lfa-pill-mint">{TOPIC_ICONS.get(topic_key, '📘')} {TOPICS[topic_key]['code']}</span>
             <strong style="font-size:1.05rem;color:#1E293B;">{TOPICS[topic_key][lang]}</strong>
+            {subskill_pill}
             <span class="lfa-pill lfa-pill-sky">{topic_mastery(cur_correct, lang)}</span>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
@@ -106,15 +115,17 @@ with st.expander(
                     use_container_width=True,
                 ):
                     st.session_state.selected_topic = key
+                    st.session_state.selected_subskill = None
+                    st.session_state.selected_subskill_label = None
                     st.session_state.practice_feedback = None
                     st.session_state.practice_answered = False
                     st.session_state.hint_step = 0
                     st.rerun()
 
 # 生成或读取当前题目
-q_state_key = f"current_q_{sid}_{topic_key}_{lang}"
+q_state_key = f"current_q_{sid}_{topic_key}_{active_subskill or 'all'}_{lang}"
 if q_state_key not in st.session_state:
-    st.session_state[q_state_key] = generate_question(topic_key, lang)
+    st.session_state[q_state_key] = generate_question(topic_key, lang, subskill=active_subskill)
     st.session_state[f"choices_{q_state_key}"] = generate_mcq_choices(st.session_state[q_state_key]["answer"])
     st.session_state.practice_feedback = None
     st.session_state.practice_answered = False
@@ -137,6 +148,8 @@ def _handle_submission(user_ans: str):
 
     st.session_state.practice_answered = True
     record_topic_attempt(q["topic"], ok, student_id=sid)
+    if q.get("subskill"):
+        record_skill_attempt(q["subskill"], ok, student_id=sid)
 
     if ok:
         st.session_state.combo += 1
@@ -325,7 +338,7 @@ with col_q:
         type="primary" if st.session_state.get("practice_answered") else "secondary",
         use_container_width=True,
     ):
-        st.session_state[q_state_key] = generate_question(topic_key, lang)
+        st.session_state[q_state_key] = generate_question(topic_key, lang, subskill=active_subskill)
         st.session_state[f"choices_{q_state_key}"] = generate_mcq_choices(st.session_state[q_state_key]["answer"])
         st.session_state.practice_feedback = None
         st.session_state.practice_answered = False

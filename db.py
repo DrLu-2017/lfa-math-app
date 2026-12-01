@@ -212,6 +212,17 @@ def init_db():
                 """)
                 conn.execute("DROP TABLE topic_progress_old")
 
+        # 4b. 细分技能树节点进度表 (Skill Tree Progress)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS skill_progress (
+                student_id INTEGER NOT NULL DEFAULT 1,
+                skill_id TEXT NOT NULL,
+                correct_count INTEGER DEFAULT 0,
+                attempt_count INTEGER DEFAULT 0,
+                PRIMARY KEY (student_id, skill_id)
+            )
+        """)
+
         # 5. 求助系统 (带 student_id, family_id)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS help_requests (
@@ -421,6 +432,7 @@ def delete_student(student_id: int, family_id: int) -> bool:
             return False
         conn.execute("DELETE FROM mistakes WHERE student_id = ?", (student_id,))
         conn.execute("DELETE FROM topic_progress WHERE student_id = ?", (student_id,))
+        conn.execute("DELETE FROM skill_progress WHERE student_id = ?", (student_id,))
         conn.execute("DELETE FROM help_requests WHERE student_id = ?", (student_id,))
         conn.execute("DELETE FROM parent_missions WHERE student_id = ?", (student_id,))
         conn.execute("DELETE FROM students WHERE id = ? AND family_id = ?", (student_id, family_id))
@@ -707,6 +719,37 @@ def get_topic_progress(student_id: int = 1) -> dict:
     with get_conn() as conn:
         rows = conn.execute(
             "SELECT topic, correct_count, attempt_count FROM topic_progress WHERE student_id = ?",
+            (student_id,),
+        ).fetchall()
+    return {
+        row[0]: {"correct": row[1], "attempts": row[2]}
+        for row in rows
+    }
+
+
+def record_skill_attempt(skill_id: str, is_correct: bool, student_id: int = 1):
+    if not skill_id:
+        return
+    with get_conn() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO skill_progress (student_id, skill_id, correct_count, attempt_count) VALUES (?, ?, 0, 0)",
+            (student_id, skill_id),
+        )
+        conn.execute(
+            """
+            UPDATE skill_progress
+            SET attempt_count = attempt_count + 1,
+                correct_count = correct_count + ?
+            WHERE student_id = ? AND skill_id = ?
+            """,
+            (1 if is_correct else 0, student_id, skill_id),
+        )
+
+
+def get_skill_progress(student_id: int = 1) -> dict:
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT skill_id, correct_count, attempt_count FROM skill_progress WHERE student_id = ?",
             (student_id,),
         ).fetchall()
     return {

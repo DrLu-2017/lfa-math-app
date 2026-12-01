@@ -144,6 +144,7 @@ else:
     shop_title = t_meta["shop_FR"] if is_fr else t_meta["shop_DE"]
     pages = [
         st.Page("views/home.py", title=f"{world_title} & Quêtes" if is_fr else f"{world_title} & Quests", icon=t_meta["icon"]),
+        st.Page("views/skill_tree.py", title="Arbre des Compétences" if is_fr else "Kompetenzbaum", icon="🌳"),
         st.Page("views/island.py", title=f"{world_title} & {shop_title}", icon="🛍️"),
         st.Page("views/practice.py", title="Entraînement" if is_fr else "Übung", icon="🎯"),
         st.Page("views/fun_math.py", title="Maths Magiques & Kangourou" if is_fr else "Mathe-Magie & Rätsel", icon="🎪"),

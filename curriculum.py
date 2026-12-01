@@ -309,7 +309,182 @@ def _fmt_dec(val: Decimal) -> str:
 # ==========================================
 # 4. 动态出题引擎 (iParcours 6e - 2025)
 # ==========================================
-def generate_question(topic: str, lang: str = "FR") -> dict:
+def generate_fraction_subskill(subskill: str, lang: str = "FR") -> dict:
+    """专门针对 Stitch 分数技能树 8 个节点的精准出题器"""
+    is_fr = lang == "FR"
+    terms = GLOSSARY["🟠 Fractions & Algèbre (N2, N5, N6)"]
+
+    if subskill == "frac_partage":
+        den = random.choice([4, 5, 6, 8, 10])
+        taken = random.randint(1, den - 1)
+        left = den - taken
+        frac = sp.Rational(left, den)
+        ans = f"{frac.p}/{frac.q}" if frac.q != 1 else str(frac.p)
+        prompt = (
+            f"Un gâteau est coupé en **{den} parts égales**. On mange **{taken} part(s)**. Quelle **fraction** du gâteau reste-t-il ? (ex: `3/8`)"
+            if is_fr
+            else f"Ein Kuchen ist in **{den} gleiche Stücke** geteilt. **{taken} Stück(e)** werden gegessen. Welcher **Bruch** bleibt übrig? (z.B. `3/8`)"
+        )
+        latex = rf"\frac{{{den}}}{{{den}}} - \frac{{{taken}}}{{{den}}} = \; ?"
+        exp = f"Il reste {den} − {taken} = {left} parts sur {den} : `{left}/{den}`" + (f" (soit `{ans}`)." if ans != f"{left}/{den}" else ".")
+        topic = "n2_fractions"
+
+    elif subskill == "frac_num_den":
+        den = random.choice([3, 4, 5, 7, 8, 9, 11])
+        num = random.randint(1, den - 1)
+        if num == den:
+            num = 1
+        ask_num = random.choice([True, False])
+        ans = str(num if ask_num else den)
+        if ask_num:
+            prompt = (
+                "Dans cette fraction, quel est le **numérateur** (le nombre de parts prises) ?"
+                if is_fr
+                else "Wie heißt der **Zähler** dieses Bruchs?"
+            )
+        else:
+            prompt = (
+                "Dans cette fraction, quel est le **dénominateur** (en combien de parts l'unité est partagée) ?"
+                if is_fr
+                else "Wie heißt der **Nenner** dieses Bruchs?"
+            )
+        latex = rf"\frac{{{num}}}{{{den}}}"
+        exp = (
+            f"En haut = numérateur (`{num}`), en bas = dénominateur (`{den}`)."
+            if is_fr
+            else f"Oben = Zähler (`{num}`), unten = Nenner (`{den}`)."
+        )
+        topic = "n2_fractions"
+
+    elif subskill == "frac_equiv":
+        den1 = random.choice([2, 3, 4, 5, 7])
+        num1 = random.randint(1, den1 - 1)
+        k = random.choice([2, 3, 4, 5])
+        den2 = den1 * k
+        ans = str(num1 * k)
+        prompt = (
+            "Complète pour obtenir deux **fractions équivalentes** (trouve le nombre manquant) :"
+            if is_fr
+            else "Ergänze die fehlende Zahl für **gleichwertige Brüche**:"
+        )
+        latex = rf"\frac{{{num1}}}{{{den1}}} = \frac{{\square}}{{{den2}}}"
+        exp = f"On multiplie haut et bas par {k} : {num1} × {k} = `{ans}`."
+        topic = "n2_fractions"
+
+    elif subskill == "frac_simplif":
+        base = sp.Rational(random.randint(1, 5), random.choice([2, 3, 4, 5, 7]))
+        while base.q == 1:
+            base = sp.Rational(random.randint(1, 5), random.choice([2, 3, 4, 5, 7]))
+        k = random.choice([2, 3, 4, 5])
+        big_n, big_d = base.p * k, base.q * k
+        ans = f"{base.p}/{base.q}"
+        prompt = (
+            "Simplifie cette fraction au maximum (forme irréductible `a/b`) :"
+            if is_fr
+            else "Kürze diesen Bruch vollständig (Antwort als `a/b`):"
+        )
+        latex = rf"\frac{{{big_n}}}{{{big_d}}} = \frac{{\square}}{{\square}}"
+        exp = f"On divise le numérateur et le dénominateur par {k} : `{big_n} ÷ {k} = {base.p}` et `{big_d} ÷ {k} = {base.q}` → `{ans}`."
+        topic = "n5_fractions_ops"
+
+    elif subskill == "frac_meme_den":
+        d1 = random.choice([2, 3, 4])
+        k = random.choice([2, 3])
+        d2 = d1 * k
+        a = random.randint(1, d1 - 1)
+        b = random.randint(1, d2 - a * k) if d2 - a * k >= 1 else 1
+        frac = sp.Rational(a, d1) + sp.Rational(b, d2)
+        ans = f"{frac.p}/{frac.q}" if frac.q != 1 else str(frac.p)
+        prompt = (
+            f"Mets les deux fractions au **même dénominateur ({d2})** puis additionne (réponse `a/b`) :"
+            if is_fr
+            else f"Bringe beide Brüche auf den **gleichen Nenner ({d2})** und addiere (`a/b`):"
+        )
+        latex = rf"\frac{{{a}}}{{{d1}}} + \frac{{{b}}}{{{d2}}}"
+        exp = f"$\\frac{{{a}}}{{{d1}}} = \\frac{{{a*k}}}{{{d2}}}$, puis $\\frac{{{a*k}}}{{{d2}}} + \\frac{{{b}}}{{{d2}}} = \\frac{{{a*k+b}}}{{{d2}}}$ (`{ans}`)."
+        topic = "n5_fractions_ops"
+
+    elif subskill == "frac_add_sub":
+        den = random.choice([5, 7, 8, 9, 10])
+        is_add = random.choice([True, False])
+        if is_add:
+            a = random.randint(1, den - 2)
+            b = random.randint(1, den - a)
+            frac = sp.Rational(a + b, den)
+            latex = rf"\frac{{{a}}}{{{den}}} + \frac{{{b}}}{{{den}}}"
+            raw_top = a + b
+        else:
+            a = random.randint(3, den - 1)
+            b = random.randint(1, a - 1)
+            frac = sp.Rational(a - b, den)
+            latex = rf"\frac{{{a}}}{{{den}}} - \frac{{{b}}}{{{den}}}"
+            raw_top = a - b
+        ans = f"{frac.p}/{frac.q}" if frac.q != 1 else str(frac.p)
+        prompt = (
+            "Calcule cette somme ou différence de fractions (réponse `a/b`) :"
+            if is_fr
+            else "Berechne diese Bruch-Aufgabe (Antwort als `a/b`):"
+        )
+        exp = f"Même dénominateur {den} → `{raw_top}/{den}`" + (f" = `{ans}`." if ans != f"{raw_top}/{den}" else ".")
+        topic = "n5_fractions_ops"
+
+    elif subskill == "frac_quantite":
+        den = random.choice([3, 4, 5, 6, 8])
+        num = random.randint(1, den - 1)
+        frac = sp.Rational(num, den)
+        num, den = frac.p, frac.q
+        unit_val = random.randint(3, 12)
+        total = den * unit_val
+        ans = str(num * unit_val)
+        prompt = (
+            f"🍎 **Problème du verger** : Tom a récolté **{total} pommes**. Il vend $\\frac{{{num}}}{{{den}}}$ de sa récolte. Combien de pommes a-t-il vendues ?"
+            if is_fr
+            else f"🍎 **Obstgarten-Aufgabe**: Tom erntet **{total} Äpfel** und verkauft $\\frac{{{num}}}{{{den}}}$ davon. Wie viele Äpfel verkauft er?"
+        )
+        latex = rf"\frac{{{num}}}{{{den}}} \text{{ de }} {total}\text{{ pommes}}" if is_fr else rf"\frac{{{num}}}{{{den}}} \text{{ von }} {total}\text{{ Äpfeln}}"
+        exp = f"({total} ÷ {den}) × {num} = {unit_val} × {num} = `{ans}` pommes."
+        topic = "n2_fractions"
+
+    else:  # frac_boss
+        # Gardien des Fractions: 2 parts données, quelle fraction reste-t-il ?
+        den_big = random.choice([8, 10, 12])
+        den_small = den_big // 2
+        a = random.randint(1, den_big // 2 - 1)
+        b = random.randint(1, den_small - 1)
+        while a + 2 * b >= den_big:
+            b = max(1, b - 1)
+            a = max(1, a - 1)
+        rem_frac = 1 - sp.Rational(a, den_big) - sp.Rational(b, den_small)
+        ans = f"{rem_frac.p}/{rem_frac.q}" if rem_frac.q != 1 else str(rem_frac.p)
+        prompt = (
+            f"👑 **Défi du Gardien** : Un panier contient {den_big} pêches. On en donne $\\frac{{{a}}}{{{den_big}}}$ à Méli et $\\frac{{{b}}}{{{den_small}}}$ à Mélo. Quelle **fraction** reste-t-il ? (`a/b`)"
+            if is_fr
+            else f"👑 **Boss-Rätsel**: Ein Korb hat {den_big} Pfirsiche. Méli bekommt $\\frac{{{a}}}{{{den_big}}}$ und Mélo $\\frac{{{b}}}{{{den_small}}}$. Welcher **Bruch** bleibt übrig? (`a/b`)"
+        )
+        latex = rf"1 - \left(\frac{{{a}}}{{{den_big}}} + \frac{{{b}}}{{{den_small}}}\right) = \; ?"
+        exp = (
+            f"$\\frac{{{b}}}{{{den_small}}} = \\frac{{{2*b}}}{{{den_big}}}$. Donné : $\\frac{{{a + 2*b}}}{{{den_big}}}$. Reste : $\\frac{{{den_big - a - 2*b}}}{{{den_big}}}$ = `{ans}`."
+            if is_fr
+            else f"$\\frac{{{b}}}{{{den_small}}} = \\frac{{{2*b}}}{{{den_big}}}$. Übrig bleibt `{ans}`."
+        )
+        topic = "n5_fractions_ops"
+
+    return {
+        "topic": topic,
+        "subskill": subskill,
+        "lang": lang,
+        "prompt": prompt,
+        "latex": latex,
+        "answer": ans,
+        "explanation": exp,
+        "terms": terms,
+        "placeholder": "ex: 3/8 ou 12" if is_fr else "z.B. 3/8 oder 12",
+    }
+
+
+def generate_question(topic: str, lang: str = "FR", subskill: str | None = None) -> dict:
+    if subskill and subskill.startswith("frac_"):
+        return generate_fraction_subskill(subskill, lang)
     # 兼容旧存档 topic key
     legacy_map = {
         "priorites": "n6_algebre",
