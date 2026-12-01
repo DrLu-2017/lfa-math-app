@@ -55,7 +55,7 @@ subskill_pill = (
     if active_subskill and active_subskill_lbl
     else ""
 )
-st.markdown(
+st.html(
     f"""
     <div class="lfa-mission-bar">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -69,8 +69,7 @@ st.markdown(
             <span class="lfa-pill lfa-pill-mint">{'🇫🇷 FR' if is_fr else '🇩🇪 DE'}</span>
         </div>
     </div>
-    """,
-    unsafe_allow_html=True,
+    """
 )
 
 # 章节切换折叠栏（默认收起，保持主答题区简洁；随时可点开换关）
@@ -270,21 +269,19 @@ col_vis, col_q = st.columns([1, 1.35])
 
 with col_vis:
     with st.container(border=True):
-        st.markdown(
-            f'<span class="lfa-pill lfa-pill-mint">{"Manipulable Visuel / Schaubild" if is_fr else "Schaubild & Regel"}</span>',
-            unsafe_allow_html=True,
+        st.html(
+            f'<span class="lfa-pill lfa-pill-mint">{"Manipulable Visuel / Schaubild" if is_fr else "Schaubild & Regel"}</span>'
         )
         _render_visual_aid(q)
 
     speaker, quote = get_villager_greeting(stats["inventory"], lang, theme_key)
-    st.markdown(
+    st.html(
         f"""
         <div class="lfa-villager-bubble">
             <div style="font-size:0.84rem;color:#92400E;margin-bottom:2px;">💡 {'Conseil de' if is_fr else 'Tipp von'} {speaker}</div>
             « {quote} »
         </div>
-        """,
-        unsafe_allow_html=True,
+        """
     )
 
 with col_q:
